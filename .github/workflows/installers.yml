@@ -135,3 +135,40 @@ jobs:
           name: linux
           path: target/installers
       - run: xvfb-run -a dbus-run-session -- bash packaging/test-linux.sh
+
+  sign:
+    if: inputs.platform == 'all' && github.ref == 'refs/heads/main'
+    needs: [windows, macos, verify-linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      # Keep signing permissions separate from builds and installer execution.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          merge-multiple: true
+          path: dist
+      - name: Check the four packages and generate checksums
+        working-directory: dist
+        run: |
+          sha256sum Minnow-*-Linux-x86_64.run Minnow-*-Windows-x64-Setup.exe \
+            Minnow-*-macOS-arm64.pkg Minnow-*-macOS-x86_64.pkg > SHA256SUMS
+          test "$(wc -l < SHA256SUMS)" -eq 4
+      - name: Sign installer and checksum provenance with Sigstore
+        id: sign
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/Minnow-*
+            dist/SHA256SUMS
+      - run: cp "${{ steps.sign.outputs.bundle-path }}" dist/minnow.sigstore.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signatures
+          path: |
+            dist/SHA256SUMS
+            dist/minnow.sigstore.json
+          if-no-files-found: error

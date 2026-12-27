@@ -1,11 +1,12 @@
 use crate::{
     engine::Command,
+    kit::*,
+    nav::setting,
     network::MultipathStats as Stats,
     network::{Link, Policy, Role, Routing},
-    ui::*,
 };
 use adw::{
-    gtk::{self, gio, glib},
+    gtk::{self, glib},
     prelude::*,
 };
 use std::cell::RefCell;
@@ -18,7 +19,7 @@ pub struct Connections {
     labels: RefCell<Vec<(String, glib::WeakRef<gtk::Label>)>>,
 }
 
-fn describe(link: &Link) -> String {
+fn activity(link: &Link) -> String {
     if !link.online {
         return "Offline".into();
     }
@@ -70,31 +71,31 @@ fn peer_status(stats: Stats) -> String {
     }
 }
 
-fn choice(title: &str, subtitle: &str) -> gtk::CheckButton {
-    let button = gtk::CheckButton::new();
-    let text = column(3);
-    text.set_margin_start(6);
-    text.append(&label(title, "heading"));
-    let note = label(subtitle, "caption");
-    note.set_wrap(true);
-    note.add_css_class("quiet");
-    text.append(&note);
-    button.set_child(Some(&text));
-    button
+fn choice(list: &gtk::ListBox, title: &str, subtitle: &str) -> (gtk::CheckButton, adw::ActionRow) {
+    let button = gtk::CheckButton::builder()
+        .valign(gtk::Align::Center)
+        .build();
+    let row = adw::ActionRow::builder()
+        .title(title)
+        .subtitle(subtitle)
+        .activatable_widget(&button)
+        .build();
+    row.add_prefix(&button);
+    list.append(&row);
+    (button, row)
+}
+fn boxed() -> gtk::ListBox {
+    gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build()
 }
 
 impl Connections {
     pub fn new(tx: &Tx) -> Self {
-        let button = gtk::Button::builder()
-            .css_classes(["flat"])
-            .tooltip_text("Connections")
-            .build();
-        let content = row(6);
-        let image = gtk::Image::from_icon_name("network-wired-symbolic");
-        content.append(&image);
-        let name = label("Connections", "body");
-        content.append(&name);
-        button.set_child(Some(&content));
+        let image = glyph("network", 17);
+        let (button, name) = setting("Connections", "System", &image);
+        describe(&button, "Choose which networks to use");
         button.connect_clicked(glib::clone!(
             #[strong]
             tx,
@@ -117,7 +118,7 @@ impl Connections {
         let enabled = links.iter().filter(|l| l.enabled).count();
         let offline = manual && enabled == 0;
         let title = if offline {
-            "Waiting for network".into()
+            "Waiting".into()
         } else if limited {
             "Easing traffic".into()
         } else if let Some(stats) = multipath {
@@ -131,7 +132,7 @@ impl Connections {
                 "Multipath TCP".into()
             }
         } else if !manual {
-            "Connections".into()
+            "System".into()
         } else if enabled == 1
             && links
                 .iter()
@@ -144,14 +145,9 @@ impl Connections {
             format!("{enabled} links")
         };
         set_text(&self.name, &title);
-        let icon = if offline {
-            "network-offline-symbolic"
-        } else {
-            "network-wired-symbolic"
-        };
-        if self.image.icon_name().as_deref() != Some(icon) {
-            self.image.set_icon_name(Some(icon));
-        }
+        let icon = if offline { "wifi-off" } else { "network" };
+        set_glyph(&self.image, icon);
+        set_class(&self.button, "is-bad", offline);
         let detail = multipath.map(peer_status);
         if let Some(status) = self.status.upgrade() {
             set_text(&status, detail.as_deref().unwrap_or_default());
@@ -159,11 +155,9 @@ impl Connections {
         let hint = if limited {
             "Balanced is reducing traffic to leave room for other apps"
         } else {
-            detail.as_deref().unwrap_or("Connections")
+            detail.as_deref().unwrap_or("Choose which networks to use")
         };
-        if self.button.tooltip_text().as_deref() != Some(hint) {
-            self.button.set_tooltip_text(Some(hint));
-        }
+        describe(&self.button, hint);
         self.labels.borrow_mut().retain(|(name, weak)| {
             let Some(label) = weak.upgrade() else {
                 return false;
@@ -171,7 +165,7 @@ impl Connections {
             let info = links
                 .iter()
                 .find(|link| link.name == *name)
-                .map(describe)
+                .map(activity)
                 .unwrap_or_else(|| "Offline".into());
             set_text(&label, &info);
             true
@@ -186,20 +180,24 @@ impl Connections {
         links: &[Link],
         multipath: Option<Stats>,
     ) {
-        let content = column(12);
-        let system = choice(
+        let content = column(14);
+        let modes = boxed();
+        let (system, _) = choice(
+            &modes,
             "System default",
-            "Let your operating system choose the route.",
+            "Your operating system chooses the route",
         );
-        let multi = choice(
+        let (multi, multi_row) = choice(
+            &modes,
             "Multipath TCP",
-            "Combine Linux-configured paths for each compatible peer. Other peers use regular TCP.",
+            "Combines Linux-configured paths for each compatible peer. Others use regular TCP.",
         );
-        let choose = choice(
+        let (choose, choose_row) = choice(
+            &modes,
             "Choose connections",
-            "Spread different peers across your selected networks.",
+            "Spreads different peers across the networks you pick",
         );
-        multi.set_visible(cfg!(target_os = "linux"));
+        multi_row.set_visible(cfg!(target_os = "linux"));
         multi.set_group(Some(&system));
         choose.set_group(Some(&system));
         if multipath.is_some() {
@@ -209,10 +207,10 @@ impl Connections {
         } else {
             system.set_active(true);
         }
-        content.append(&system);
-        content.append(&multi);
-        let status = label(&multipath.map(peer_status).unwrap_or_default(), "caption");
-        status.set_margin_start(30);
+        choose_row.set_sensitive(!links.is_empty());
+        content.append(&modes);
+        let status = note(&multipath.map(peer_status).unwrap_or_default());
+        status.add_css_class("live");
         if multipath.is_some() {
             multi
                 .bind_property("active", &status, "visible")
@@ -221,28 +219,24 @@ impl Connections {
         } else {
             status.set_visible(false);
         }
-        status.set_wrap(true);
-        status.add_css_class("accent");
         self.status.set(Some(&status));
         content.append(&status);
-        choose.set_sensitive(!links.is_empty());
-        content.append(&choose);
-        let manual = column(8);
-        let choices = column(0);
+        let manual = column(10);
+        let choices = boxed();
         let mut inputs = Vec::new();
         let mut labels = self.labels.borrow_mut();
         labels.clear();
         for link in links {
-            let line = row(8);
-            line.add_css_class("facts");
-            let summary = column(3);
+            let line = row(12);
+            line.add_css_class("link-row");
+            let summary = column(2);
             summary.set_hexpand(true);
+            summary.set_valign(gtk::Align::Center);
             let name = label(&link.name, "heading");
             truncate(&name);
             name.set_tooltip_text(Some(&link.name));
             summary.append(&name);
-            let detail = label(&describe(link), "caption");
-            detail.add_css_class("quiet");
+            let detail = label(&activity(link), "caption");
             detail.set_wrap(true);
             detail.set_tooltip_text(Some(
                 "Outgoing TCP peers, download, upload and estimated added delay",
@@ -257,54 +251,40 @@ impl Connections {
                 Some(Role::Use) => 1,
                 Some(Role::Backup) => 2,
             });
-            pick.set_tooltip_text(Some(&format!("Route for {}", link.name)));
+            describe(&pick, &format!("Route for {}", link.name));
             line.append(&pick);
             inputs.push((link.name.clone(), pick));
-            choices.append(&line);
+            choices.append(
+                &gtk::ListBoxRow::builder()
+                    .activatable(false)
+                    .child(&line)
+                    .build(),
+            );
         }
         choose
-            .bind_property("active", &manual, "visible")
+            .bind_property("active", &manual, "sensitive")
             .sync_create()
             .build();
-        // AlertDialog scrolls its body and keeps the action buttons visible.
         manual.append(&choices);
-        let hint = label(
-            "Select at least one link to use. Backups take over when all primary links go offline.",
-            "caption",
-        );
-        hint.set_wrap(true);
-        manual.append(&hint);
+        manual.append(&note(
+            "Use at least one link. Backups take over when every primary link goes offline.",
+        ));
+        manual.set_visible(!links.is_empty());
         content.append(&manual);
-        let privacy = label(
-            if cfg!(windows) {
-                "Peers can see each route’s IP address. Data charges may apply. HTTP trackers and DNS follow Windows routing."
-            } else {
-                "Peers can see each route’s IP address. Data charges may apply. DNS follows system routing."
-            },
-            "caption",
-        );
-        privacy.set_wrap(true);
-        privacy.add_css_class("quiet");
-        content.append(&privacy);
-        let dialog = adw::AlertDialog::builder()
-            .heading("Connections")
-            .body("Changing routes reconnects active transfers.")
-            .extra_child(&content)
-            .prefer_wide_layout(true)
-            .default_response("apply")
-            .close_response("cancel")
-            .build();
-        dialog.add_responses(&[("cancel", "Cancel"), ("apply", "Apply")]);
-        dialog.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
+        content.append(&note(if cfg!(windows) {
+            "Applying a change reconnects active transfers. Peers can see each route’s IP address and data charges may apply. HTTP trackers and DNS follow Windows routing."
+        } else {
+            "Applying a change reconnects active transfers. Peers can see each route’s IP address and data charges may apply. DNS follows system routing."
+        }));
+        let (dialog, apply) = sheet("Connections", &content, "Apply");
         let picks: Vec<_> = inputs.iter().map(|(_, p)| p.downgrade()).collect();
         let validate = glib::clone!(
             #[weak]
             choose,
             #[weak]
-            dialog,
+            apply,
             move || {
-                dialog.set_response_enabled(
-                    "apply",
+                apply.set_sensitive(
                     !choose.is_active()
                         || picks
                             .iter()
@@ -326,17 +306,19 @@ impl Connections {
             ));
         }
         let tx = tx.clone();
-        dialog.choose(Some(window), None::<&gio::Cancellable>, move |action| {
-            if action == "apply" {
+        apply.connect_clicked(glib::clone!(
+            #[weak]
+            dialog,
+            move |_| {
                 let mut policy = Policy::default();
                 if choose.is_active() {
-                    for (name, pick) in inputs {
+                    for (name, pick) in &inputs {
                         let role = match pick.selected() {
                             1 => Role::Use,
                             2 => Role::Backup,
                             _ => continue,
                         };
-                        policy.insert(name, role);
+                        policy.insert(name.clone(), role);
                     }
                 }
                 let route = if multi.is_active() {
@@ -345,7 +327,9 @@ impl Connections {
                     Routing::Links(policy)
                 };
                 let _ = tx.try_send(Command::Route(route));
+                dialog.close();
             }
-        });
+        ));
+        dialog.present(Some(window));
     }
 }

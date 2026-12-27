@@ -278,7 +278,10 @@ pub struct Item {
     pub stats: TorrentStats,
     pub meta: Arc<librqbit::TorrentMetadata>,
     pub selected: Option<Vec<usize>>,
+    /// Which of the wanted pieces are verified, in torrent order.
+    pub pieces: Pieces,
 }
+pub type Pieces = Option<Arc<[bool]>>;
 impl Item {
     pub fn rates(&self) -> (u64, u64) {
         self.stats
@@ -314,6 +317,30 @@ impl Item {
     }
 }
 
+fn verified(
+    session: &Arc<Session>,
+    id: usize,
+    meta: &librqbit::TorrentMetadata,
+    selected: Option<&[usize]>,
+) -> Pieces {
+    let (have, total) = librqbit::Api::new(session.clone(), None)
+        .api_dump_haves(TorrentIdOrHash::Id(id))
+        .ok()?;
+    let mut wanted = vec![selected.is_none(); total as usize];
+    for &file in selected.unwrap_or_default() {
+        if let Some(file) = meta.file_infos.get(file) {
+            wanted.get_mut(file.piece_range_usize())?.fill(true);
+        }
+    }
+    Some(
+        have.iter()
+            .by_vals()
+            .zip(wanted)
+            .filter_map(|(have, wanted)| wanted.then_some(have))
+            .collect(),
+    )
+}
+
 fn options(folder: &Path, settings: Settings) -> SessionOptions {
     SessionOptions {
         persistence: Some(librqbit::SessionPersistenceConfig::Json {
@@ -347,6 +374,7 @@ struct Worker {
     anchor: Option<String>,
     restore: bool,
     configured: bool,
+    pieces: std::collections::HashMap<usize, ((u64, bool), Pieces)>,
 }
 
 impl Worker {
@@ -552,6 +580,8 @@ impl Worker {
         let Some(session) = &self.session else { return };
         let handles = session.with_torrents(|it| it.map(|(_, h)| h.clone()).collect::<Vec<_>>());
         let mut items = Vec::with_capacity(handles.len());
+        self.pieces
+            .retain(|id, _| handles.iter().any(|h| h.id() == *id));
         for h in handles {
             let mut stats = h.stats();
             if self.settings.stop_when_done
@@ -562,6 +592,20 @@ impl Worker {
                 stats = h.stats();
             }
             if let Some(meta) = h.metadata.load_full() {
+                let selected = h.only_files();
+                let checking = matches!(stats.state, TorrentStatsState::Initializing { .. });
+                let progress = (stats.progress_bytes, checking);
+                // Rebuild the map only after another piece has been verified.
+                let pieces = match self.pieces.get(&h.id()) {
+                    Some((seen, map)) if *seen == progress => map.clone(),
+                    _ => {
+                        let map = (!checking)
+                            .then(|| verified(session, h.id(), &meta, selected.as_deref()))
+                            .flatten();
+                        self.pieces.insert(h.id(), (progress, map.clone()));
+                        map
+                    }
+                };
                 items.push(Item {
                     id: h.id(),
                     hash: h.info_hash().as_string(),
@@ -569,7 +613,8 @@ impl Worker {
                     folder: h.output_folder().into(),
                     stats,
                     meta,
-                    selected: h.only_files(),
+                    selected,
+                    pieces,
                 });
             }
         }
@@ -635,6 +680,7 @@ pub async fn run(commands: Receiver<Command>, events: Sender<Event>, dir: PathBu
         anchor: None,
         restore: false,
         configured: false,
+        pieces: Default::default(),
     };
     let mut ticker = tokio::time::interval(Duration::from_secs(1));
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);

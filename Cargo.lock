@@ -2187,6 +2187,7 @@ dependencies = [
  "librqbit-dualstack-sockets",
  "network-interface",
  "nix",
+ "pango",
  "serde",
  "serde_json",
  "socket2",

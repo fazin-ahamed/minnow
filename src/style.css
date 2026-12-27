@@ -1,57 +1,266 @@
+/* Palette. Ember is moving down, sky is moving up, silver is at rest. */
 window.minnow {
-  --accent-color: #08766e;
-  --accent-bg-color: #08766e;
-  --accent-fg-color: white;
-  --blue: #23629a;
-  --window-bg-color: #fdfefe;
-  --sidebar-bg-color: #f4f7f7;
-  --window-fg-color: #14252b;
-  --sidebar-fg-color: #14252b;
+  --ground: #ffffff;
+  --rail: #edf1f5;
+  --panel: #f5f7fa;
+  --raised: #ffffff;
+  --ink: #131b26;
+  --soft: #556274;
+  --line: rgb(19 27 38 / 10%);
+  --hover: rgb(19 27 38 / 5%);
+  --press: rgb(19 27 38 / 9%);
+  --well: rgb(19 27 38 / 5%);
+  --ember: #ff7a33;
+  --ember-ink: #ad3f07;
+  --on-ember: #2a0f02;
+  --sky-ink: #2a63a4;
+  --bad: #c0263f;
+  --track: rgb(19 27 38 / 11%);
+  --rest: #8b99aa;
+  --lift: 0 1px 2px rgb(19 27 38 / 8%), 0 6px 18px -8px rgb(19 27 38 / 22%);
+  --float: 0 2px 6px rgb(19 27 38 / 8%), 0 12px 32px -8px rgb(19 27 38 / 28%);
+  --ring: color-mix(in srgb, var(--ember) 85%, var(--ink));
+
+  --accent-color: var(--ember-ink);
+  --accent-bg-color: var(--ember);
+  --accent-fg-color: var(--on-ember);
+  --window-bg-color: var(--ground);
+  --window-fg-color: var(--ink);
+  --view-bg-color: var(--ground);
+  --view-fg-color: var(--ink);
+  --headerbar-bg-color: transparent;
+  --headerbar-fg-color: var(--ink);
+  --headerbar-shade-color: transparent;
+  --sidebar-bg-color: var(--rail);
+  --sidebar-fg-color: var(--ink);
+  --secondary-sidebar-bg-color: var(--panel);
+  --dialog-bg-color: var(--panel);
+  --dialog-fg-color: var(--ink);
+  --card-bg-color: var(--raised);
+  --card-fg-color: var(--ink);
+  --popover-bg-color: var(--raised);
+  --popover-fg-color: var(--ink);
+  --destructive-bg-color: var(--bad);
+  --destructive-color: var(--bad);
+  --scrollbar-outline-color: transparent;
+  font-family: "Funnel Sans", "Adwaita Sans", "Segoe UI", sans-serif;
+  font-size: 14px;
   font-feature-settings: "tnum";
 }
 window.minnow.night {
-  --accent-color: #83e6b1;
-  --accent-bg-color: #83e6b1;
-  --accent-fg-color: #0d241d;
-  --blue: #90c9f7;
-  --window-bg-color: #15191b;
-  --sidebar-bg-color: #1b2023;
-  --window-fg-color: #f2f6f5;
-  --sidebar-fg-color: #f2f6f5;
+  --ground: #10161f;
+  --rail: #0b1018;
+  --panel: #161d28;
+  --raised: #1e2735;
+  --ink: #eaf0f7;
+  --soft: #98a6b8;
+  --line: rgb(200 218 240 / 9%);
+  --hover: rgb(200 218 240 / 5%);
+  --press: rgb(200 218 240 / 10%);
+  --well: rgb(200 218 240 / 6%);
+  --ember-ink: #ff9a5f;
+  --sky-ink: #9cc3ee;
+  --bad: #ff8593;
+  --track: rgb(200 218 240 / 12%);
+  --rest: #74859a;
+  --lift: 0 1px 2px rgb(0 0 0 / 30%), 0 8px 20px -10px rgb(0 0 0 / 70%);
+  --float: 0 2px 6px rgb(0 0 0 / 30%), 0 14px 36px -8px rgb(0 0 0 / 75%);
 }
-.minnow headerbar {background:var(--window-bg-color);padding:5px 10px;}
-.brand {font-size:1.32em; font-weight:800; letter-spacing:-.5px;}
-.emblem {background:alpha(var(--accent-color),.11);padding:16px;border-radius:28px;}
-.minnow .suggested-action {font-weight:700;}
-.minnow .link-go {background:alpha(var(--accent-color),.14); color:var(--accent-color);}
-.minnow entry {padding:6px 12px;}
-.minnow .transfer-list {background:none;padding:0 10px;}
-.minnow .transfer-list row {padding:15px 12px; border-radius:10px; margin:2px 0; transition:background 120ms ease;}
-.minnow .transfer-list row:selected {background:alpha(var(--accent-color),.13);color:inherit;}
-.minnow .filename {font-weight:650; font-size:1.04em;}
-.minnow .quiet {color:alpha(currentColor, .69);}
-.minnow .download {color:var(--accent-color);}
-.minnow .upload {color:var(--blue);}
-.minnow .rate {font-size:1.45em;font-weight:650;letter-spacing:-.5px;}
-.minnow progressbar trough {background:alpha(currentColor,.11);min-height:4px;border-radius:6px;}
-.minnow progressbar progress {min-height:4px;background:var(--accent-color);border-radius:6px;}
-.minnow progressbar.stopped progress {background:alpha(var(--window-fg-color),.46);}
-.minnow .detail progressbar trough, .minnow .detail progressbar progress {min-height:6px;}
-.minnow .tabs button {
-  min-width:0;
-  background:none;
-  box-shadow:inset 0 -1px alpha(var(--window-fg-color),.13);
-  border-radius:0;
-  color:alpha(var(--window-fg-color),.74);
-  padding:8px 12px;
+@media (prefers-contrast: more) {
+  window.minnow { --line: color-mix(in srgb, var(--ink) 50%, transparent); --soft: var(--ink); --ring: var(--ink); }
 }
-.minnow .tabs button:hover {background:alpha(var(--accent-color),.06);}
-.minnow .tabs button:checked {color:var(--accent-color);box-shadow:inset 0 -2px var(--accent-color);}
-.minnow .waiting {background:var(--window-bg-color);padding:8px 12px;}
-.minnow .facts {padding:9px 0;border-bottom:1px solid alpha(currentColor,.10);}
-.minnow .checklist {background:none;}
-.minnow .checklist row {padding:7px;}
-.minnow .modes button {padding:10px;}
-.minnow .modes button.chosen {background:alpha(var(--accent-color),.12);color:var(--accent-color);}
-.minnow .footer {padding:9px 16px;border-top:1px solid alpha(currentColor,.1);}
-.minnow .dragging {outline:2px solid var(--accent-color);outline-offset:-3px;}
+
+/* Type */
+.minnow .brand { font-family: "Funnel Display", "Funnel Sans", sans-serif; font-size: 18px; font-weight: 700; letter-spacing: -0.2px; }
+.minnow .title-1 { font-family: "Funnel Display", "Funnel Sans", sans-serif; font-size: 28px; font-weight: 700; letter-spacing: -0.5px; }
+.minnow .title-3 { font-family: "Funnel Display", "Funnel Sans", sans-serif; font-size: 18px; font-weight: 600; letter-spacing: -0.1px; }
+.minnow .title-4 { font-size: 16px; font-weight: 600; }
+.minnow .heading { font-size: 14px; font-weight: 600; }
+.minnow .figure { font-family: "Funnel Display", "Funnel Sans", sans-serif; font-size: 40px; font-weight: 700; letter-spacing: -1.2px; }
+.minnow .rate { font-family: "Funnel Display", "Funnel Sans", sans-serif; font-size: 20px; font-weight: 600; letter-spacing: -0.2px; }
+.minnow .quiet, .minnow .note { color: var(--soft); }
+.minnow .caption { color: var(--soft); font-size: 12.5px; font-weight: 400; }
+.minnow .note { font-size: 13px; }
+.minnow .problem { color: var(--bad); }
+
+/* State colours */
+.minnow .state { font-weight: 600; }
+.minnow .is-down .state, .minnow .tint-down { color: var(--ember-ink); }
+.minnow .is-seed .state, .minnow .tint-up { color: var(--sky-ink); }
+.minnow .is-idle .state { color: var(--soft); }
+.minnow .is-done .state { color: var(--ink); }
+.minnow .is-bad .state { color: var(--bad); }
+
+/* Controls */
+.minnow button { border-radius: 9px; font-weight: 600; transition: background-color 130ms ease-out, color 130ms ease-out, box-shadow 130ms ease-out, transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.minnow button:active { transform: scale(0.97); }
+.minnow button.suggested-action { background: var(--ember); color: var(--on-ember); box-shadow: inset 0 1px rgb(255 255 255 / 25%); }
+.minnow button.suggested-action:hover { background: color-mix(in srgb, var(--ember) 86%, white); }
+.minnow button.suggested-action:disabled { opacity: 0.45; }
+.minnow button.large { padding: 11px 22px; border-radius: 12px; font-size: 15px; }
+.minnow button.wide { padding: 10px 16px; }
+.minnow button.small { font-size: 13px; padding: 4px 10px; min-height: 0; }
+.minnow button.quiet-button, .minnow button.primary:not(.suggested-action) { background: var(--press); }
+.minnow button.quiet-button:hover, .minnow button.primary:not(.suggested-action):hover { background: color-mix(in srgb, var(--ink) 14%, transparent); }
+.minnow button.primary { padding: 7px 15px 7px 12px; }
+.minnow button.tool { min-width: 34px; min-height: 34px; padding: 0; color: var(--soft); }
+.minnow button.tool:hover { color: var(--ink); background: var(--press); }
+.minnow entry { background: var(--well); border-radius: 10px; min-height: 36px; caret-color: var(--ember-ink); }
+.minnow entry > text > selection, .minnow label > selection { background: color-mix(in srgb, var(--ember) 45%, transparent); color: var(--ink); }
+.minnow progressbar trough { background: var(--track); min-height: 4px; border-radius: 4px; }
+.minnow progressbar progress { background: var(--ember); min-height: 4px; border-radius: 4px; }
+
+/* One focus ring for everything the keyboard can reach */
+.minnow button:focus:focus-visible, .minnow row:focus:focus-visible, .minnow entry:focus-within, .minnow checkbutton:focus:focus-visible, .minnow switch:focus:focus-visible, .minnow toggle:focus:focus-visible, .minnow modelbutton:focus:focus-visible, .minnow toggle-group:focus:focus-visible { outline-color: var(--ring); }
+
+/* Dropdowns and menus. GTK resets fonts inside popovers. */
+.minnow dropdown > button { background: var(--press); padding: 5px 9px 5px 13px; min-height: 26px; box-shadow: inset 0 0 0 1px var(--line); }
+.minnow dropdown > button:hover { background: color-mix(in srgb, var(--ink) 14%, transparent); }
+.minnow dropdown > button:checked { background: var(--press); box-shadow: inset 0 0 0 1.5px var(--ember); }
+.minnow dropdown arrow { color: var(--soft); transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.minnow dropdown > button:checked arrow { color: var(--ember-ink); transform: rotate(180deg); }
+.minnow popover { font-family: "Funnel Sans", "Adwaita Sans", "Segoe UI", sans-serif; font-size: 14px; }
+.minnow popover > contents { background: var(--raised); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--float); }
+.minnow popover > contents { border-radius: 13px; }
+.minnow popover.menu listview { padding: 5px 0; }
+.minnow popover.menu listview > row { margin: 1px 5px; padding: 7px 10px; border-radius: 8px; font-weight: 500; transition: background-color 110ms ease-out; }
+.minnow popover.menu listview > row:hover, .minnow popover.menu listview > row:hover:selected.activatable { background: var(--press); }
+/* GTK selects the row under the pointer, so the tick marks the current choice. */
+.minnow dropdown popover.menu listview > row image { color: var(--ember-ink); }
+.minnow dropdown popover.menu listview > row label { min-width: 72px; }
+.minnow popover.menu > contents > stack > box, .minnow popover.menu > contents > scrolledwindow > viewport > stack > box { padding: 5px; }
+.minnow popover.menu modelbutton { min-height: 30px; padding: 0 10px; border-radius: 8px; font-weight: 500; }
+.minnow popover.menu modelbutton:hover, .minnow popover.menu modelbutton:selected { background: var(--press); }
+.minnow popover.menu accelerator { color: var(--soft); font-size: 12.5px; }
+.minnow popover.menu separator { background: var(--line); margin: 5px 8px; }
+.minnow popover.emoji-picker scrolledwindow { background: none; }
+
+/* Checks, radios, switches and number fields */
+.minnow check, .minnow radio { background: var(--well); color: transparent; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--soft) 65%, transparent); transition: background-color 130ms ease-out, box-shadow 130ms ease-out, color 130ms ease-out; }
+.minnow check { border-radius: 6px; }
+.minnow checkbutton:hover check:not(:checked), .minnow row:hover radio:not(:checked) { box-shadow: inset 0 0 0 1.5px var(--ember); }
+.minnow check:checked, .minnow radio:checked { background: var(--ember); color: var(--on-ember); box-shadow: none; }
+.minnow switch { background: var(--track); box-shadow: inset 0 0 0 1px var(--line); transition: background-color 160ms ease-out, outline-color 160ms ease-out; }
+.minnow switch:hover { background: color-mix(in srgb, var(--ink) 20%, transparent); }
+.minnow switch:checked { background: var(--ember); box-shadow: none; }
+.minnow switch:checked:hover { background: color-mix(in srgb, var(--ember) 86%, white); }
+.minnow switch > slider { background: white; box-shadow: 0 1px 3px rgb(0 0 0 / 30%); }
+.minnow row.spin spinbutton { background: none; font-weight: 600; caret-color: var(--ember-ink); }
+.minnow row.spin spinbutton > text > selection { background: color-mix(in srgb, var(--ember) 45%, transparent); color: var(--ink); }
+.minnow row.spin spinbutton > button { background: var(--press); color: var(--ink); border-radius: 9px; }
+.minnow row.spin spinbutton > button:hover { background: color-mix(in srgb, var(--ink) 16%, transparent); }
+.minnow row.spin spinbutton > button:disabled { background: var(--well); color: var(--soft); }
+
+/* Scrollbars */
+.minnow scrollbar > range > trough > slider { background-color: color-mix(in srgb, var(--soft) 45%, transparent); }
+.minnow scrollbar > range > trough > slider:hover { background-color: color-mix(in srgb, var(--soft) 75%, transparent); }
+.minnow scrollbar > range > trough > slider:active { background-color: var(--ember); }
+.minnow scrollbar.overlay-indicator.hovering > range > trough { background: var(--well); }
+
+/* Window and sheet buttons */
+.minnow windowcontrols > button { color: var(--soft); }
+.minnow windowcontrols > button > image { background: var(--well); }
+.minnow windowcontrols > button:hover { color: var(--ink); }
+.minnow windowcontrols > button:hover > image { background: color-mix(in srgb, var(--ink) 16%, transparent); }
+.minnow windowcontrols > button.close:hover { color: white; }
+.minnow windowcontrols > button.close:hover > image { background: #d5304a; }
+
+/* Messages */
+.minnow toast { background: var(--raised); color: var(--ink); border-radius: 13px; box-shadow: inset 0 0 0 1px var(--line), var(--float); font-weight: 500; }
+.minnow toast button { color: var(--soft); }
+.minnow toast button:hover { color: var(--ink); background: var(--press); }
+/* Tooltips are windows of their own, so they cannot see the palette above. */
+tooltip.background { background: #1e2735; color: #eaf0f7; border: 1px solid rgb(200 218 240 / 14%); border-radius: 9px; padding: 6px 11px; font-family: "Funnel Sans", "Adwaita Sans", "Segoe UI", sans-serif; font-size: 13px; font-weight: 500; }
+
+/* Sidebar */
+.minnow .nav { background: var(--rail); }
+.minnow .fish { color: var(--panel); }
+.minnow .nav .fish { color: var(--rail); }
+.minnow .center .fish { color: var(--ground); }
+.minnow .filters { background: none; padding: 6px 10px; }
+.minnow .filters row { padding: 8px 11px; margin: 1px 0; border-radius: 9px; color: var(--soft); font-weight: 500; transition: background-color 130ms ease-out, color 130ms ease-out; }
+.minnow .filters row:hover { background: var(--hover); color: var(--ink); }
+.minnow .filters row:selected { background: var(--raised); color: var(--ink); box-shadow: var(--lift); }
+.minnow .filters row:selected image { color: var(--ember-ink); }
+.minnow .count { font-size: 12.5px; color: var(--soft); }
+.minnow .rates { padding: 6px 18px 2px; }
+.minnow .rates .tint-down .rate { font-size: 21px; }
+.minnow .rates .tint-up .rate { font-size: 14px; }
+.minnow .speed { padding: 12px 14px 8px; border-top: 1px solid var(--line); }
+.minnow .menu { padding: 2px 6px 10px; }
+.minnow button.setting { padding: 7px 9px; font-weight: 500; color: var(--soft); }
+.minnow button.setting:hover { color: var(--ink); background: var(--hover); }
+.minnow button.setting .value { font-size: 12.5px; }
+.minnow button.setting.is-bad { color: var(--bad); }
+.minnow toggle-group { background: var(--well); border-radius: 10px; padding: 3px; }
+.minnow toggle-group > toggle { border-radius: 8px; min-height: 28px; font-weight: 600; color: var(--soft); }
+.minnow toggle-group > toggle:checked { color: var(--ink); background: var(--raised); box-shadow: var(--lift); }
+
+/* Queue */
+.minnow .center { background: var(--ground); }
+.minnow .transfers { background: none; padding: 4px 12px 16px; }
+.minnow .transfers > row { padding: 0; margin: 2px 0; border-radius: 14px; background: none; transition: background-color 130ms ease-out; }
+.minnow .transfers > row:hover { background: var(--hover); }
+.minnow .transfers > row:selected { background: var(--panel); color: inherit; box-shadow: inset 0 0 0 1px var(--line); }
+.minnow .transfer { padding: 14px 10px 15px 14px; }
+.minnow .kind { min-width: 40px; min-height: 40px; border-radius: 11px; background: var(--well); color: var(--soft); }
+.minnow .transfers .kind { color: var(--soft); }
+.minnow .filename { font-size: 15px; font-weight: 600; }
+.minnow .percent { font-weight: 600; }
+.minnow .transfers .is-seed progress { background: color-mix(in srgb, var(--sky-ink) 80%, transparent); }
+.minnow .transfers .is-idle progress, .minnow .transfers .is-bad progress { background: var(--rest); }
+.minnow .transfers .is-done progress { background: color-mix(in srgb, var(--rest) 55%, transparent); }
+.minnow .transfers .is-done .percent, .minnow .transfers .is-seed .percent { color: var(--soft); }
+.minnow .drop { background: color-mix(in srgb, var(--ground) 88%, var(--ember)); border-radius: 18px; margin: 10px; box-shadow: inset 0 0 0 2px var(--ember); }
+.minnow .message image { color: var(--soft); }
+.minnow .drop image { color: var(--ember-ink); }
+
+/* Selected transfer */
+.minnow .inspector { background: var(--panel); }
+.minnow .detail { padding: 6px 24px 24px; }
+.minnow .metric { font-size: 13px; font-weight: 500; color: var(--soft); }
+.minnow .waiting { background: var(--panel); padding: 6px 12px; }
+.minnow .fact { padding: 10px 0; border-top: 1px solid var(--line); }
+.minnow .fact button.tool { min-width: 26px; min-height: 26px; margin: -4px -4px -4px -6px; }
+.minnow .files { background: none; }
+.minnow .files > row { padding: 0; }
+.minnow .files > row:hover, .minnow .checklist > row:hover { background: var(--hover); }
+.minnow .file { padding: 9px 4px; }
+.minnow .file image, .minnow .checklist image { color: var(--soft); }
+.minnow .file progressbar trough, .minnow .file progressbar progress { min-height: 3px; }
+.minnow .file.skipped { opacity: 0.55; }
+
+/* Sheets */
+.minnow floating-sheet > dimming { background: rgb(6 10 16 / 55%); }
+.minnow floating-sheet > sheet { background: var(--panel); border-radius: 18px; box-shadow: var(--float); outline: 1px solid var(--line); outline-offset: -1px; }
+.minnow dialog windowtitle .title { font-family: "Funnel Display", "Funnel Sans", sans-serif; font-size: 16px; font-weight: 600; }
+.minnow dialog.alert .heading-bin label { font-family: "Funnel Display", "Funnel Sans", sans-serif; font-size: 20px; font-weight: 700; letter-spacing: -0.2px; }
+.minnow dialog.alert .body { color: var(--soft); }
+.minnow dialog.alert .child { color: var(--ember-ink); }
+.minnow dialog.alert .response-area > button { border-radius: 11px; padding: 8px 18px; background: var(--press); }
+.minnow dialog.alert .response-area > button:hover { background: color-mix(in srgb, var(--ink) 14%, transparent); }
+.minnow dialog.alert .response-area > button.destructive-action { background: color-mix(in srgb, var(--bad) 17%, transparent); color: var(--bad); }
+.minnow dialog.alert .response-area > button.destructive-action:hover { background: color-mix(in srgb, var(--bad) 28%, transparent); }
+.minnow .sheet { padding: 8px 24px 22px; }
+.minnow .actions { padding: 12px 24px 18px; }
+.minnow .actions button { padding: 8px 18px; }
+.minnow .magnet { background: var(--well); border-radius: 12px; padding: 5px 6px 5px 14px; box-shadow: inset 0 0 0 1px var(--line); }
+.minnow .magnet entry { background: none; box-shadow: none; outline: none; }
+.minnow .magnet:focus-within { box-shadow: inset 0 0 0 2px var(--ember); }
+.minnow .well { background: var(--well); border-radius: 12px; }
+.minnow button.destination { padding: 11px 15px; font-weight: 500; }
+.minnow button.destination:hover { background: var(--press); }
+.minnow .destination image { color: var(--soft); }
+.minnow .link { color: var(--ember-ink); font-weight: 600; }
+.minnow .checklist { background: none; padding: 5px; }
+.minnow .checklist > row { padding: 7px 9px; border-radius: 8px; }
+.minnow .boxed-list { border: none; border-radius: 13px; box-shadow: inset 0 0 0 1px var(--line); }
+.minnow .boxed-list > row { border-color: var(--line); }
+.minnow .boxed-list > row.activatable:hover { background: var(--hover); }
+.minnow .boxed-list > row:first-child { border-top-left-radius: 13px; border-top-right-radius: 13px; }
+.minnow .boxed-list > row:last-child { border-bottom-left-radius: 13px; border-bottom-right-radius: 13px; }
+.minnow .boxed-list > row label.title { font-weight: 600; }
+.minnow .boxed-list > row label.subtitle { color: var(--soft); font-size: 12.5px; opacity: 1; }
+.minnow .boxed-list > row.spin:focus-within { box-shadow: inset 0 0 0 1.5px var(--ember); outline: none; }
+.minnow .link-row { padding: 11px 14px; }
+.minnow .live { color: var(--ember-ink); font-weight: 500; }

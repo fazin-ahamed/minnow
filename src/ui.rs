@@ -1,9 +1,13 @@
+//! The main window: filters, the queue and the selected transfer.
 use crate::{
     add,
-    connections::Connections,
     engine::{Command, Event, Item, Source},
+    fish::Fish,
+    flow::{self, Flows},
     inspector::Inspector,
-    traffic::{Mode, Settings},
+    kit::*,
+    nav::{self, Filter, Nav},
+    traffic::Settings,
 };
 use adw::{
     gtk::{self, gdk, gio, glib},
@@ -15,171 +19,142 @@ use std::{
     rc::Rc,
 };
 
-pub type Tx = async_channel::Sender<Command>;
-pub fn source(f: &gio::File) -> Source {
-    f.path()
-        .map(Source::File)
-        .unwrap_or_else(|| Source::Magnet(f.uri().to_string()))
-}
-pub fn row(gap: i32) -> gtk::Box {
-    gtk::Box::new(gtk::Orientation::Horizontal, gap)
-}
-pub fn column(gap: i32) -> gtk::Box {
-    gtk::Box::new(gtk::Orientation::Vertical, gap)
-}
-pub fn margins(widget: &impl IsA<gtk::Widget>, n: i32) {
-    widget.set_margin_top(n);
-    widget.set_margin_bottom(n);
-    widget.set_margin_start(n);
-    widget.set_margin_end(n);
-}
-pub fn label(value: &str, class: &str) -> gtk::Label {
-    gtk::Label::builder()
-        .label(value)
-        .xalign(0.)
-        .css_classes([class])
-        .build()
-}
-pub fn truncate(label: &gtk::Label) {
-    label.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-    label.set_hexpand(true);
-    label.set_width_chars(1);
-}
-pub fn set_text(label: &gtk::Label, text: &str) {
-    if label.text() != text {
-        label.set_label(text);
-    }
-}
-pub fn icon(name: &str, tooltip: &str) -> gtk::Button {
-    gtk::Button::builder()
-        .icon_name(name)
-        .tooltip_text(tooltip)
-        .css_classes(["flat"])
-        .valign(gtk::Align::Center)
-        .build()
-}
-pub fn stack() -> gtk::Stack {
-    gtk::Stack::builder()
-        .transition_type(gtk::StackTransitionType::Crossfade)
-        .transition_duration(160)
-        .vexpand(true)
-        .build()
-}
-pub fn scroll(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
-    gtk::ScrolledWindow::builder()
-        .vexpand(true)
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .child(child)
-        .build()
-}
-pub fn bytes(value: u64) -> String {
-    let mut size = value as f64;
-    for unit in ["B", "KB", "MB", "GB", "TB"] {
-        if size < 1000. || unit == "TB" {
-            return if size.fract() < 0.05 || size >= 100. {
-                format!("{size:.0} {unit}")
-            } else {
-                format!("{size:.1} {unit}")
-            };
-        }
-        size /= 1000.;
-    }
-    unreachable!()
-}
-pub fn speed(rate: u64) -> String {
-    format!("{}/s", bytes(rate))
-}
-pub fn fraction(item: &Item) -> f64 {
-    (item.stats.progress_bytes as f64 / item.stats.total_bytes.max(1) as f64).min(1.)
-}
-pub fn progress(bar: &gtk::ProgressBar, item: &Item) {
-    let fraction = fraction(item);
-    if bar.fraction() != fraction {
-        bar.set_fraction(fraction);
-    }
-    if item.active() || item.stats.finished {
-        bar.remove_css_class("stopped")
-    } else {
-        bar.add_css_class("stopped")
-    }
-}
-
-pub fn fish(size: i32) -> gtk::Image {
-    let img = gtk::Image::new();
-    img.set_pixel_size(size);
-    let update = glib::clone!(
-        #[weak]
-        img,
-        move |theme: &adw::StyleManager| {
-            let text = include_str!("fish.svg").replace(
-                "currentColor",
-                if theme.is_dark() {
-                    "#83e6b1"
-                } else {
-                    "#08766e"
-                },
-            );
-            let svg = gtk::Svg::from_bytes(&glib::Bytes::from_owned(text.into_bytes()));
-            img.set_paintable(Some(&svg));
-        }
-    );
-    let theme = adw::StyleManager::default();
-    update(&theme);
-    theme.connect_dark_notify(update);
-    img
-}
-
 struct TransferRow {
     id: usize,
     row: gtk::ListBoxRow,
-    status: gtk::Label,
+    reveal: gtk::Revealer,
+    state: gtk::Label,
+    detail: gtk::Label,
     percentage: gtk::Label,
     bar: gtk::ProgressBar,
+    toggle: gtk::Button,
+    toggle_glyph: gtk::Image,
+    tone: Cell<&'static str>,
 }
 impl TransferRow {
-    fn new(item: &Item) -> Self {
-        let content = column(7);
+    fn new(item: &Item, tx: &Tx) -> Self {
+        let line = row(13);
+        line.add_css_class("transfer");
+        let kind = glyph(item_kind(item), 20);
+        kind.add_css_class("kind");
+        kind.set_valign(gtk::Align::Center);
+        line.append(&kind);
+        let content = column(0);
+        content.set_hexpand(true);
+        let top = row(12);
         let name = label(&item.name, "filename");
         truncate(&name);
         name.set_tooltip_text(Some(&item.name));
-        content.append(&name);
-        let line = row(4);
-        let status = label("", "quiet");
-        truncate(&status);
-        status.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        let percentage = label("", "quiet");
-        line.append(&status);
-        line.append(&percentage);
-        content.append(&line);
+        top.append(&name);
+        let percentage = label("", "percent");
+        top.append(&percentage);
+        content.append(&top);
+        let status = row(8);
+        status.set_margin_top(3);
+        let state = label("", "state");
+        let detail = label("", "quiet");
+        truncate(&detail);
+        detail.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        status.append(&state);
+        status.append(&detail);
+        content.append(&status);
         let bar = gtk::ProgressBar::new();
+        bar.set_margin_top(9);
         content.append(&bar);
-        let row = gtk::ListBoxRow::builder().child(&content).build();
+        line.append(&content);
+        let toggle = icon("pause", "Pause");
+        let toggle_glyph = toggle.child().and_downcast::<gtk::Image>().unwrap();
+        let id = item.id;
+        toggle.connect_clicked(glib::clone!(
+            #[strong]
+            tx,
+            move |button| {
+                // The next snapshot confirms the change and re-enables this.
+                button.set_sensitive(false);
+                let _ = tx.try_send(Command::Toggle(id));
+            }
+        ));
+        line.append(&toggle);
+        let reveal = gtk::Revealer::builder()
+            .transition_type(gtk::RevealerTransitionType::SlideDown)
+            .transition_duration(240)
+            .child(&line)
+            .build();
+        let row = gtk::ListBoxRow::builder().child(&reveal).build();
         Self {
-            id: item.id,
+            id,
             row,
-            status,
+            reveal,
+            state,
+            detail,
             percentage,
             bar,
+            toggle,
+            toggle_glyph,
+            tone: Cell::new(""),
         }
     }
-    fn update(&self, item: &Item) {
+    fn update(&self, item: &Item, stop: bool) {
         let (down, up) = item.rates();
-        if item.active() && (down > 0 || up > 0) {
-            let rate = if item.stats.finished {
-                format!("↑ {}", speed(up))
-            } else {
-                format!("↓ {}", speed(down))
-            };
-            set_text(&self.status, &format!("{}   ·   {rate}", item.status()));
-        } else {
-            set_text(&self.status, item.status());
+        let stats = &item.stats;
+        let tone = Filter::of(item).tone();
+        let previous = self.tone.replace(tone);
+        if previous != tone {
+            if !previous.is_empty() {
+                self.row.remove_css_class(previous);
+            }
+            self.row.add_css_class(tone);
         }
-        set_text(
-            &self.percentage,
-            &format!("{}%", (fraction(item) * 100.) as u32),
-        );
-        progress(&self.bar, item);
+        set_text(&self.state, item.status());
+        let detail = if let Some(error) = &stats.error {
+            error.clone()
+        } else if stats.finished && item.active() {
+            if up > 0 {
+                format!("{} up", speed(up))
+            } else {
+                bytes(stats.total_bytes)
+            }
+        } else if stats.finished {
+            bytes(stats.total_bytes)
+        } else if down > 0 {
+            match time_left(item) {
+                Some(left) => format!("{}  ·  {left} left", speed(down)),
+                None => speed(down),
+            }
+        } else {
+            format!(
+                "{} of {}",
+                bytes(stats.progress_bytes),
+                bytes(stats.total_bytes)
+            )
+        };
+        set_text(&self.detail, &detail);
+        set_text(&self.percentage, &percent(item));
+        let fraction = fraction(item);
+        if self.bar.fraction() != fraction {
+            self.bar.set_fraction(fraction);
+        }
+        let (name, image) = toggle_action(item);
+        describe(&self.toggle, name);
+        set_glyph(&self.toggle_glyph, image);
+        self.toggle.set_sensitive(true);
+        self.toggle.set_visible(can_toggle(item, stop));
     }
+}
+/// What the pause button does next, and its glyph.
+pub fn toggle_action(item: &Item) -> (&'static str, &'static str) {
+    if item.active() {
+        ("Pause", "pause")
+    } else if item.stats.finished {
+        ("Seed", "arrow-up")
+    } else if item.stats.error.is_some() {
+        ("Retry", "play")
+    } else {
+        ("Resume", "play")
+    }
+}
+pub fn can_toggle(item: &Item, stop: bool) -> bool {
+    !(item.stats.finished && stop && !item.active())
 }
 
 struct View {
@@ -189,20 +164,37 @@ struct View {
     settings: Cell<Settings>,
     toasts: adw::ToastOverlay,
     pages: gtk::Stack,
-    split: adw::NavigationSplitView,
+    drop: gtk::Revealer,
+    greeting: Fish,
+    outer: adw::OverlaySplitView,
+    inner: adw::OverlaySplitView,
     list: gtk::ListBox,
     search: gtk::SearchEntry,
-    count: gtk::Label,
+    menu: gtk::Button,
     add: gtk::Button,
     rows: RefCell<Vec<TransferRow>>,
     items: RefCell<Vec<Item>>,
     selection: Cell<Option<usize>>,
+    loaded: Cell<bool>,
+    offline: Cell<bool>,
+    flows: Flows,
+    nav: Nav,
     inspector: Inspector,
-    menu: gtk::MenuButton,
-    modes: Vec<gtk::Button>,
-    connections: Connections,
-    totals: gtk::Label,
     reading: RefCell<Option<adw::AlertDialog>>,
+}
+
+/// Show or hide a side pane. libadwaita divides by the pane's width when it
+/// animates, so skip the animation until the pane has been laid out once.
+fn slide(split: &adw::OverlaySplitView, show: bool) {
+    let blank = split.sidebar().is_none_or(|pane| pane.width() == 0);
+    let settings = gtk::Settings::default().filter(|s| blank && s.is_gtk_enable_animations());
+    if let Some(settings) = &settings {
+        settings.set_gtk_enable_animations(false);
+    }
+    split.set_show_sidebar(show);
+    if let Some(settings) = &settings {
+        settings.set_gtk_enable_animations(true);
+    }
 }
 
 impl View {
@@ -224,6 +216,26 @@ impl View {
     }
     fn display(&self) {
         self.current(|i| self.inspector.update(i, self.settings.get().stop_when_done));
+    }
+    /// Choose the page and whether the inspector belongs beside it.
+    fn arrange(&self) {
+        let empty = self.items.borrow().is_empty();
+        let page = if self.offline.get() {
+            "offline"
+        } else if empty {
+            "empty"
+        } else {
+            "queue"
+        };
+        self.pages.set_visible_child_name(page);
+        let queue = page == "queue";
+        self.search.set_visible(queue);
+        self.add.set_visible(queue);
+        if !queue {
+            slide(&self.inner, false);
+        } else if !self.inner.is_collapsed() {
+            slide(&self.inner, true);
+        }
     }
     fn toggle(&self) {
         self.current(|i| {
@@ -261,12 +273,38 @@ impl View {
     }
     fn filter(&self) {
         let query = self.search.text().trim().to_lowercase();
+        let filter = Nav::chosen(self.nav.filters.selected_row().as_ref());
         for (row, item) in self.rows.borrow().iter().zip(self.items.borrow().iter()) {
-            row.row
-                .set_visible(query.is_empty() || item.name.to_lowercase().contains(&query));
+            let show = filter.accepts(item)
+                && (query.is_empty() || item.name.to_lowercase().contains(&query));
+            if row.row.is_visible() != show {
+                row.row.set_visible(show);
+            }
+        }
+    }
+    /// Keep the inspector on a transfer the new filter shows.
+    fn follow_filter(&self) {
+        let selected = self.list.selected_row();
+        if selected.is_some_and(|row| row.is_visible()) {
+            return;
+        }
+        let first = self
+            .rows
+            .borrow()
+            .iter()
+            .map(|entry| entry.row.clone())
+            .find(|row| row.is_visible());
+        if let Some(row) = first {
+            self.list.select_row(Some(&row));
+        }
+    }
+    fn focus_row(&self) {
+        if let Some(row) = self.list.selected_row() {
+            row.grab_focus();
         }
     }
     fn queue(&self, items: Vec<Item>) {
+        let stop = self.settings.get().stop_when_done;
         let mut rows = self.rows.borrow_mut();
         let changed = !rows.iter().map(|r| r.id).eq(items.iter().map(|i| i.id));
         if changed {
@@ -283,27 +321,32 @@ impl View {
             });
             for (index, item) in items.iter().enumerate() {
                 if rows.get(index).is_none_or(|entry| entry.id != item.id) {
-                    let entry = TransferRow::new(item);
+                    let entry = TransferRow::new(item, &self.tx);
+                    entry.update(item, stop);
                     self.list.insert(&entry.row, index as i32);
+                    // Restored rows appear at once. Only later additions slide in.
+                    if !self.loaded.get() {
+                        entry.reveal.set_transition_duration(0);
+                    }
+                    entry.reveal.set_reveal_child(true);
                     rows.insert(index, entry);
                 }
             }
-            self.count.set_label(&items.len().to_string());
-            self.add.set_visible(!items.is_empty());
-            self.pages
-                .set_visible_child_name(if items.is_empty() { "empty" } else { "queue" });
+            self.flows
+                .retain(|key| items.binary_search_by_key(&key, |i| i.id).is_ok());
         }
-        let (mut down, mut up) = (0, 0);
+        self.loaded.set(true);
+        let mut total = [0; 2];
         for (entry, item) in rows.iter().zip(&items) {
-            entry.update(item);
-            let (d, u) = item.rates();
-            down += d;
-            up += u;
+            entry.update(item, stop);
+            let (down, up) = item.rates();
+            total[0] += down;
+            total[1] += up;
+            self.flows.record(item.id, [down, up]);
         }
-        set_text(
-            &self.totals,
-            &format!("↓  {}     ↑  {}", speed(down), speed(up)),
-        );
+        self.flows.record(flow::TOTAL, total);
+        self.nav.traffic(total[0], total[1]);
+        self.nav.update(&items);
         let index = items
             .iter()
             .position(|i| Some(i.id) == self.selection.get())
@@ -312,8 +355,9 @@ impl View {
         let target = rows.get(index).map(|r| r.row.clone());
         drop(rows);
         self.items.replace(items);
+        self.filter();
         if changed {
-            self.filter();
+            self.arrange();
         }
         if let Some(target) = target {
             if !target.is_selected() {
@@ -322,7 +366,6 @@ impl View {
             self.display();
         } else {
             self.inspector.clear();
-            self.split.set_show_content(false);
         }
     }
     fn event(&self, event: Event) {
@@ -338,49 +381,37 @@ impl View {
                 open,
                 limited,
             } => {
-                let waiting = self.connections.update(&links, limited, multipath);
+                let waiting = self.nav.connections.update(&links, limited, multipath);
                 if waiting {
-                    self.pages.set_visible_child_name("offline");
-                    self.add.set_visible(false);
-                    set_text(&self.totals, "↓  0 B/s     ↑  0 B/s");
-                } else if self.pages.visible_child_name().as_deref() == Some("offline") {
-                    let empty = self.items.borrow().is_empty();
-                    self.pages
-                        .set_visible_child_name(if empty { "empty" } else { "queue" });
-                    self.add.set_visible(!empty);
+                    self.nav.traffic(0, 0);
+                }
+                if self.offline.replace(waiting) != waiting {
+                    self.arrange();
                 }
                 if open {
-                    self.connections
+                    self.nav
+                        .connections
                         .open(&self.window, &self.tx, &links, multipath);
                 }
             }
             Event::Queue(items) => self.queue(items),
             Event::Settings(settings) => {
                 self.settings.set(settings);
-                self.menu.set_label(settings.mode.name());
-                for button in &self.modes {
-                    if button.widget_name() == settings.mode.name() {
-                        button.add_css_class("chosen");
-                    } else {
-                        button.remove_css_class("chosen");
-                    }
-                }
+                self.nav.settings(settings);
             }
             Event::Select(id) => {
                 self.search.set_text("");
+                self.nav.reset();
                 self.selection.set(Some(id));
-                self.split.set_show_content(true);
+                slide(&self.inner, true);
             }
             Event::Reading(magnet) => {
                 if magnet {
                     let dialog = adw::AlertDialog::new(
-                        Some("Fetching file list"),
-                        Some("Waiting for peers to share torrent metadata…"),
+                        Some("Fetching the file list"),
+                        Some("Waiting for peers to share it…"),
                     );
-                    let spinner = gtk::Spinner::builder()
-                        .spinning(true)
-                        .height_request(28)
-                        .build();
+                    let spinner = adw::Spinner::builder().height_request(32).build();
                     dialog.set_extra_child(Some(&spinner));
                     dialog.add_response("cancel", "Cancel");
                     dialog.set_close_response("cancel");
@@ -410,48 +441,52 @@ impl View {
     }
     fn limits(&self) {
         let conf = self.settings.get();
-        let content = column(12);
+        let body = column(14);
+        let rates = gtk::ListBox::new();
+        rates.set_selection_mode(gtk::SelectionMode::None);
+        rates.add_css_class("boxed-list");
         let cap = |name: &str, value: u32| {
-            let line = row(12);
-            let label = label(name, "body");
-            label.set_hexpand(true);
-            line.append(&label);
-            let input = gtk::SpinButton::with_range(0., 4_000., 0.1);
+            let input = adw::SpinRow::with_range(0., 4_000., 0.5);
+            input.set_title(name);
+            input.set_subtitle("MB/s");
             input.set_digits(1);
             input.set_value(value as f64 / 1e6);
-            line.append(&input);
-            content.append(&line);
+            rates.append(&input);
             input
         };
         let down = cap("Download", conf.down);
         let up = cap("Upload", conf.up);
-        let seed = gtk::CheckButton::with_label("Stop seeding when complete");
-        seed.set_active(conf.stop_when_done);
-        content.append(&seed);
-        let dialog = adw::AlertDialog::builder()
-            .heading("Transfer limits")
-            .body("Set maximum rates in MB/s. Use 0 for unlimited.")
-            .extra_child(&content)
-            .default_response("save")
-            .close_response("cancel")
+        body.append(&rates);
+        body.append(&note("Use 0 for unlimited."));
+        let sharing = gtk::ListBox::new();
+        sharing.set_selection_mode(gtk::SelectionMode::None);
+        sharing.add_css_class("boxed-list");
+        let seed = adw::SwitchRow::builder()
+            .title("Stop seeding when complete")
+            .subtitle("Finished transfers stop uploading to peers")
+            .active(conf.stop_when_done)
             .build();
-        dialog.add_responses(&[("cancel", "Cancel"), ("save", "Save")]);
-        dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
+        sharing.append(&seed);
+        body.append(&sharing);
+        let (dialog, save) = sheet("Limits", &body, "Save");
         let tx = self.tx.clone();
-        dialog.choose(
-            Some(&self.window),
-            None::<&gio::Cancellable>,
-            move |value| {
-                if value == "save" {
-                    let _ = tx.try_send(Command::Configure(Settings {
-                        mode: conf.mode,
-                        down: (down.value() * 1e6).round() as u32,
-                        up: (up.value() * 1e6).round() as u32,
-                        stop_when_done: seed.is_active(),
-                    }));
-                }
-            },
-        );
+        save.connect_clicked(glib::clone!(
+            #[weak]
+            dialog,
+            move |_| {
+                // Commit text still being typed before reading the values.
+                down.update();
+                up.update();
+                let _ = tx.try_send(Command::Configure(Settings {
+                    mode: conf.mode,
+                    down: (down.value() * 1e6).round() as u32,
+                    up: (up.value() * 1e6).round() as u32,
+                    stop_when_done: seed.is_active(),
+                }));
+                dialog.close();
+            }
+        ));
+        dialog.present(Some(&self.window));
     }
 }
 
@@ -462,10 +497,60 @@ fn bind(view: &Rc<View>, app: &adw::Application) {
         v,
         move |_| add::prompt(&v.window, &v.tx, "")
     ));
+    view.menu.connect_clicked(glib::clone!(
+        #[weak]
+        v,
+        move |_| slide(&v.outer, !v.outer.shows_sidebar())
+    ));
     view.search.connect_search_changed(glib::clone!(
         #[weak]
         v,
         move |_| v.filter()
+    ));
+    view.search.connect_stop_search(glib::clone!(
+        #[weak]
+        v,
+        move |search| {
+            search.set_text("");
+            v.focus_row();
+        }
+    ));
+    view.nav.filters.connect_row_selected(glib::clone!(
+        #[weak]
+        v,
+        move |_, _| {
+            // A queue update can reset the filter and refresh the rows itself.
+            if v.rows.try_borrow().is_ok() {
+                v.filter();
+                v.follow_filter();
+            }
+        }
+    ));
+    view.nav.filters.connect_row_activated(glib::clone!(
+        #[weak]
+        v,
+        move |_, _| {
+            if v.outer.is_collapsed() {
+                slide(&v.outer, false);
+            }
+        }
+    ));
+    view.nav.modes.connect_active_name_notify(glib::clone!(
+        #[weak]
+        v,
+        move |_| {
+            let settings = v.settings.get();
+            if let Some(mode) = v.nav.mode()
+                && mode != settings.mode
+            {
+                v.send(Command::Configure(Settings { mode, ..settings }));
+            }
+        }
+    ));
+    view.nav.limits.connect_clicked(glib::clone!(
+        #[weak]
+        v,
+        move |_| v.limits()
     ));
     view.list.connect_row_selected(glib::clone!(
         #[weak]
@@ -474,17 +559,38 @@ fn bind(view: &Rc<View>, app: &adw::Application) {
             if let Some(row) = row
                 && let Ok(rows) = v.rows.try_borrow()
                 && let Some(id) = rows.get(row.index() as usize).map(|r| r.id)
+                && v.selection.replace(Some(id)) != Some(id)
             {
-                if v.selection.replace(Some(id)) != Some(id) {
-                    v.display();
-                }
+                v.display();
             }
         }
     ));
     view.list.connect_row_activated(glib::clone!(
         #[weak]
         v,
-        move |_, _| v.split.set_show_content(true)
+        move |_, _| slide(&v.inner, true)
+    ));
+    view.outer.connect_collapsed_notify(glib::clone!(
+        #[weak]
+        v,
+        move |split| {
+            v.menu.set_visible(split.is_collapsed());
+            slide(split, !split.is_collapsed());
+        }
+    ));
+    view.inner.connect_collapsed_notify(glib::clone!(
+        #[weak]
+        v,
+        move |split| {
+            v.inspector.close.set_visible(split.is_collapsed());
+            slide(split, false);
+            v.arrange();
+        }
+    ));
+    view.inspector.close.connect_clicked(glib::clone!(
+        #[weak]
+        v,
+        move |_| slide(&v.inner, false)
     ));
     view.inspector.toggle.connect_clicked(glib::clone!(
         #[weak]
@@ -495,6 +601,14 @@ fn bind(view: &Rc<View>, app: &adw::Application) {
         #[weak]
         v,
         move |_| v.remove()
+    ));
+    view.inspector.copy.connect_clicked(glib::clone!(
+        #[weak]
+        v,
+        move |_| v.current(|item| {
+            v.window.clipboard().set_text(&item.hash);
+            v.notice("Info hash copied");
+        })
     ));
     view.inspector.reveal.connect_clicked(glib::clone!(
         #[weak]
@@ -525,8 +639,10 @@ fn bind(view: &Rc<View>, app: &adw::Application) {
                 match name {
                     "open" => add::choose(&v.window, &v.tx),
                     "add" => add::prompt(&v.window, &v.tx, ""),
-                    "find" if !v.items.borrow().is_empty() => {
-                        v.split.set_show_content(false);
+                    "find" if v.search.is_visible() => {
+                        if v.inner.is_collapsed() {
+                            slide(&v.inner, false);
+                        }
                         v.search.grab_focus();
                     }
                     "quit" => v.window.close(),
@@ -565,35 +681,51 @@ fn bind(view: &Rc<View>, app: &adw::Application) {
                 return glib::Propagation::Stop;
             }
             if !mods.intersects(primary | gdk::ModifierType::ALT_MASK) {
-                if key == gdk::Key::space && v.list.focus_child().is_some() {
+                // Space on a row toggles it. Space on its button presses the button.
+                if key == gdk::Key::space
+                    && gtk::prelude::GtkWindowExt::focus(&v.window)
+                        .is_some_and(|f| f.parent().as_ref() == Some(v.list.upcast_ref()))
+                {
                     v.toggle();
                     return glib::Propagation::Stop;
                 }
-                if key == gdk::Key::Escape && v.split.is_collapsed() && v.split.shows_content() {
-                    v.split.set_show_content(false);
-                    return glib::Propagation::Stop;
+                if key == gdk::Key::Escape {
+                    for split in [&v.outer, &v.inner] {
+                        if split.is_collapsed() && split.shows_sidebar() {
+                            slide(split, false);
+                            return glib::Propagation::Stop;
+                        }
+                    }
                 }
             }
             glib::Propagation::Proceed
         }
     ));
     view.window.add_controller(keys);
+    let hover = glib::clone!(
+        #[weak]
+        v,
+        move |on: bool| {
+            let empty = v.pages.visible_child_name().as_deref() == Some("empty");
+            v.drop.set_reveal_child(on && !empty);
+            set_class(&v.pages, "dragging", on && empty);
+            v.greeting.fill(if on { 1. } else { add::GREETING });
+        }
+    );
     let drop = gtk::DropTarget::new(gio::File::static_type(), gdk::DragAction::COPY);
     drop.set_types(&[gio::File::static_type(), String::static_type()]);
     drop.connect_enter(glib::clone!(
-        #[weak]
-        v,
-        #[upgrade_or]
-        gdk::DragAction::empty(),
+        #[strong]
+        hover,
         move |_, _, _| {
-            v.pages.add_css_class("dragging");
+            hover(true);
             gdk::DragAction::COPY
         }
     ));
     drop.connect_leave(glib::clone!(
-        #[weak]
-        v,
-        move |_| v.pages.remove_css_class("dragging")
+        #[strong]
+        hover,
+        move |_| hover(false)
     ));
     drop.connect_drop(glib::clone!(
         #[weak]
@@ -601,7 +733,7 @@ fn bind(view: &Rc<View>, app: &adw::Application) {
         #[upgrade_or]
         false,
         move |_, value, _, _| {
-            v.pages.remove_css_class("dragging");
+            hover(false);
             if let Ok(f) = value.get::<gio::File>() {
                 v.send(Command::Review(source(&f)));
             } else if let Ok(text) = value.get::<String>() {
@@ -613,6 +745,26 @@ fn bind(view: &Rc<View>, app: &adw::Application) {
         }
     ));
     view.pages.add_controller(drop);
+}
+
+fn message(image: &str, title: &str, detail: &str) -> gtk::Box {
+    let page = column(6);
+    page.set_valign(gtk::Align::Center);
+    page.set_halign(gtk::Align::Center);
+    margins(&page, 24);
+    page.add_css_class("message");
+    let image = glyph(image, 28);
+    image.set_margin_bottom(10);
+    page.append(&image);
+    for (text, class) in [(title, "title-3"), (detail, "note")] {
+        let text = label(text, class);
+        text.set_wrap(true);
+        text.set_max_width_chars(38);
+        text.set_xalign(0.5);
+        text.set_justify(gtk::Justification::Center);
+        page.append(&text);
+    }
+    page
 }
 
 pub fn build(
@@ -631,146 +783,123 @@ pub fn build(
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("Minnow")
-        .width_request(380)
+        .width_request(360)
         .height_request(480)
-        .default_width(990)
-        .default_height(658)
+        .default_width(1120)
+        .default_height(720)
         .build();
     window.add_css_class("minnow");
+    nav::fonts(&window);
     let theme = adw::StyleManager::default();
     let follow = glib::clone!(
         #[weak]
         window,
         move |t: &adw::StyleManager| {
-            if t.is_dark() {
-                window.add_css_class("night");
-            } else {
-                window.remove_css_class("night");
-            }
+            set_class(&window, "night", t.is_dark());
             window.queue_draw();
         }
     );
     follow(&theme);
     theme.connect_dark_notify(follow);
-    let toasts = adw::ToastOverlay::new();
-    window.set_content(Some(&toasts));
-    let layout = adw::ToolbarView::new();
-    toasts.set_child(Some(&layout));
-    let header = adw::HeaderBar::new();
-    header.set_title_widget(Some(&gtk::Box::new(gtk::Orientation::Horizontal, 0)));
-    let brand = row(9);
-    brand.append(&fish(32));
-    let wordmark = label("Minnow", "brand");
-    brand.append(&wordmark);
-    header.pack_start(&brand);
-    let settings = icon("preferences-system-symbolic", "Transfer limits");
-    header.pack_end(&settings);
-    let add = gtk::Button::new();
-    add.set_tooltip_text(Some("Add torrent"));
-    add.set_child(Some(
-        &adw::ButtonContent::builder()
-            .label("Add torrent")
-            .icon_name("list-add-symbolic")
-            .build(),
-    ));
-    add.add_css_class("suggested-action");
-    add.set_visible(false);
-    header.pack_end(&add);
-    layout.add_top_bar(&header);
-    let pages = stack();
-    layout.set_content(Some(&pages));
-    pages.add_named(&add::empty(&window, &tx), Some("empty"));
-    let offline=adw::StatusPage::builder().icon_name("network-offline-symbolic")
-        .title("Waiting for a selected connection")
-        .description("Transfers will resume when a link returns. You can also change your connections below.").build();
-    pages.add_named(&offline, Some("offline"));
-    let side = column(10);
-    let headings = row(9);
-    margins(&headings, 20);
-    headings.set_margin_bottom(4);
-    headings.append(&label("Transfers", "title-2"));
-    let count = label("", "quiet");
-    headings.append(&count);
-    side.append(&headings);
-    let search = gtk::SearchEntry::builder()
-        .placeholder_text("Find a transfer")
-        .margin_start(18)
-        .margin_end(18)
-        .build();
-    side.append(&search);
-    let list = gtk::ListBox::new();
-    list.add_css_class("transfer-list");
-    list.set_placeholder(Some(&label("No matching transfers", "quiet")));
-    side.append(&scroll(&list));
-    let inspector = Inspector::new();
-    let split = adw::NavigationSplitView::builder()
-        .min_sidebar_width(275.)
-        .max_sidebar_width(425.)
-        .sidebar_width_fraction(0.36)
-        .sidebar(&adw::NavigationPage::new(&side, "Transfers"))
-        .content(&adw::NavigationPage::new(&inspector.root, "Details"))
-        .build();
-    let small = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 740px").unwrap());
-    small.add_setter(&split, "collapsed", Some(&true.to_value()));
-    small.add_setter(&wordmark, "visible", Some(&false.to_value()));
-    let plus = gtk::Image::from_icon_name("list-add-symbolic");
-    small.add_setter(&add, "child", Some(&plus.to_value()));
-    let back = icon("go-previous-symbolic", "Back to transfers");
-    header.pack_start(&back);
-    let update = glib::clone!(
-        #[weak]
-        back,
-        #[weak]
-        split,
-        #[weak]
-        pages,
-        move || back.set_visible(
-            split.is_collapsed()
-                && split.shows_content()
-                && pages.visible_child_name().as_deref() == Some("queue")
-        )
-    );
-    back.connect_clicked(glib::clone!(
-        #[weak]
-        split,
-        move |_| split.set_show_content(false)
-    ));
-    update();
-    split.connect_collapsed_notify(glib::clone!(
-        #[strong]
-        update,
-        move |_| update()
-    ));
-    split.connect_show_content_notify(glib::clone!(
-        #[strong]
-        update,
-        move |_| update()
-    ));
-    pages.connect_visible_child_name_notify(move |_| update());
-    pages.add_named(&split, Some("queue"));
 
-    let footer = row(12);
-    footer.add_css_class("footer");
-    let options = column(3);
-    options.add_css_class("modes");
-    let popover = gtk::Popover::builder().child(&options).build();
-    let menu = gtk::MenuButton::builder()
-        .label("Balanced")
-        .direction(gtk::ArrowType::Up)
-        .popover(&popover)
+    let flows = Flows::default();
+    let nav = Nav::new(&tx, &flows);
+    let inspector = Inspector::new(&flows);
+
+    let header = adw::HeaderBar::new();
+    let menu = icon("panel-left", "Show filters and speed controls");
+    menu.set_visible(false);
+    header.pack_start(&menu);
+    let search = gtk::SearchEntry::builder()
+        .placeholder_text("Search transfers")
+        // Ask for more than there is, so the field fills the header.
+        .width_chars(6)
+        .max_width_chars(120)
         .build();
-    footer.append(&menu);
-    let connections = Connections::new(&tx);
-    footer.append(&connections.button);
-    small.add_setter(&connections.name, "visible", Some(&false.to_value()));
-    window.add_breakpoint(small);
-    let totals = label("↓  0 B/s     ↑  0 B/s", "quiet");
-    truncate(&totals);
-    totals.set_xalign(1.);
-    totals.set_hexpand(true);
-    footer.append(&totals);
-    layout.add_bottom_bar(&footer);
-    let modes = vec![gtk::Button::new(), gtk::Button::new(), gtk::Button::new()];
+    header.set_title_widget(Some(&search));
+    let add = action("plus", "Add torrent", "suggested-action");
+    describe(&add, "Add torrent");
+    header.pack_end(&add);
+
+    let list = gtk::ListBox::new();
+    list.add_css_class("transfers");
+    list.set_placeholder(Some(&message(
+        "search",
+        "Nothing here",
+        "No transfers match this filter.",
+    )));
+    let pages = stack();
+    let (empty, greeting) = add::empty(&window, &tx);
+    pages.add_named(&empty, Some("empty"));
+    pages.add_named(&scroll(&list), Some("queue"));
+    pages.add_named(
+        &message(
+            "wifi-off",
+            "Waiting for a selected connection",
+            "Transfers resume when a link returns. Open Connections to choose another one.",
+        ),
+        Some("offline"),
+    );
+    let drop = gtk::Revealer::builder()
+        .transition_type(gtk::RevealerTransitionType::Crossfade)
+        .transition_duration(140)
+        .can_target(false)
+        .child(&{
+            let hint = message("plus", "Drop to add", "You can review it before it starts.");
+            hint.set_valign(gtk::Align::Fill);
+            hint.set_halign(gtk::Align::Fill);
+            hint.add_css_class("drop");
+            hint.first_child().unwrap().set_vexpand(true);
+            hint.first_child().unwrap().set_valign(gtk::Align::End);
+            hint.last_child().unwrap().set_vexpand(true);
+            hint.last_child().unwrap().set_valign(gtk::Align::Start);
+            hint
+        })
+        .build();
+    let overlay = gtk::Overlay::builder().child(&pages).build();
+    overlay.add_overlay(&drop);
+    let center = adw::ToolbarView::new();
+    center.add_css_class("center");
+    center.add_top_bar(&header);
+    center.set_content(Some(&overlay));
+
+    let inner = adw::OverlaySplitView::builder()
+        .content(&center)
+        .sidebar(&inspector.root)
+        .sidebar_position(gtk::PackType::End)
+        .min_sidebar_width(330.)
+        .max_sidebar_width(400.)
+        .sidebar_width_fraction(0.42)
+        .pin_sidebar(true)
+        .show_sidebar(false)
+        .build();
+    let outer = adw::OverlaySplitView::builder()
+        .content(&inner)
+        .sidebar(&nav.root)
+        .min_sidebar_width(216.)
+        .max_sidebar_width(216.)
+        .pin_sidebar(true)
+        .build();
+    let toasts = adw::ToastOverlay::new();
+    toasts.set_child(Some(&outer));
+    window.set_content(Some(&toasts));
+
+    let small = |width: i32| {
+        adw::Breakpoint::new(
+            adw::BreakpointCondition::parse(&format!("max-width: {width}px")).unwrap(),
+        )
+    };
+    let medium = small(900);
+    medium.add_setter(&inner, "collapsed", Some(&true.to_value()));
+    window.add_breakpoint(medium);
+    // Only the last matching breakpoint applies, so this one repeats the first.
+    let narrow = small(640);
+    narrow.add_setter(&inner, "collapsed", Some(&true.to_value()));
+    narrow.add_setter(&outer, "collapsed", Some(&true.to_value()));
+    let plus = glyph("plus", 18);
+    narrow.add_setter(&add, "child", Some(&plus.to_value()));
+    window.add_breakpoint(narrow);
+
     let view = Rc::new(View {
         window,
         tx,
@@ -778,53 +907,26 @@ pub fn build(
         settings: Cell::default(),
         toasts,
         pages,
-        split,
+        drop,
+        greeting,
+        outer,
+        inner,
         list,
         search,
-        count,
+        menu,
         add,
         rows: RefCell::default(),
         items: RefCell::default(),
         selection: Cell::new(None),
+        loaded: Cell::new(false),
+        offline: Cell::new(false),
+        flows,
+        nav,
         inspector,
-        menu,
-        modes,
-        connections,
-        totals,
         reading: RefCell::default(),
     });
-    for ((mode, detail), button) in [
-        (Mode::Balanced, "Ease off when other traffic rises"),
-        (Mode::Maximum, "Use bandwidth up to your limits"),
-        (Mode::Quiet, "1 MB/s down, 128 KB/s up for 30 minutes"),
-    ]
-    .into_iter()
-    .zip(&view.modes)
-    {
-        button.set_widget_name(mode.name());
-        button.add_css_class("flat");
-        let group = column(3);
-        group.append(&label(mode.name(), "heading"));
-        group.append(&label(detail, "caption"));
-        button.set_child(Some(&group));
-        button.connect_clicked(glib::clone!(
-            #[weak]
-            view,
-            move |_| {
-                view.menu.popdown();
-                view.send(Command::Configure(Settings {
-                    mode,
-                    ..view.settings.get()
-                }));
-            }
-        ));
-        options.append(button);
-    }
-    settings.connect_clicked(glib::clone!(
-        #[weak]
-        view,
-        move |_| view.limits()
-    ));
+    view.nav.settings(Settings::default());
+    view.arrange();
     bind(&view, app);
     view.send(Command::Load);
     glib::spawn_future_local(async move {

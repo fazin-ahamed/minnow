@@ -42,7 +42,8 @@ def resources(root, prefix):
 
     licenses = share / "licenses"
     licenses.mkdir()
-    shutil.copyfile("src/fish.svg", licenses / "lucide-fish.svg")
+    shutil.copyfile("src/icons/LICENSE", licenses / "Lucide.txt")
+    shutil.copyfile("src/fonts/OFL.txt", licenses / "Funnel.txt")
     host = next(line.split()[1] for line in output("rustc", "-vV").splitlines() if line.startswith("host:"))
     metadata = json.loads(output("cargo", "metadata", "--format-version=1", "--locked", "--filter-platform", host))
     with (licenses / "Rust.txt").open("w", encoding="utf-8") as index:
@@ -56,12 +57,7 @@ def resources(root, prefix):
 
 
 def icon(size):
-    # Use the same fish glyph as the app. Leave a transparent margin on macOS.
-    fish = Path("src/fish.svg").read_text().split("<svg ", 1)[1]
-    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
-    svg += '<rect x="1" y="1" width="30" height="30" rx="7" fill="#08766e"/>'
-    svg += '<svg x="4" y="4" ' + fish.replace("currentColor", "#ffffff") + "</svg>"
-    return subprocess.check_output(["rsvg-convert", "-w", str(size), "-h", str(size)], input=svg.encode())
+    return subprocess.check_output(["rsvg-convert", "-w", str(size), "-h", str(size), "src/icon.svg"])
 
 
 def windows():

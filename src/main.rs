@@ -4,9 +4,13 @@ mod add;
 mod bencode;
 mod connections;
 mod engine;
+mod fish;
+mod flow;
 mod inspector;
+mod kit;
 #[cfg(target_os = "linux")]
 mod mptcp;
+mod nav;
 mod network;
 mod traffic;
 mod ui;
@@ -92,7 +96,7 @@ fn main() -> glib::ExitCode {
     app.connect_open(move |app, files, _| {
         app.activate();
         if let Some(file) = files.first() {
-            let _ = tx.try_send(engine::Command::Review(ui::source(file)));
+            let _ = tx.try_send(engine::Command::Review(kit::source(file)));
         }
     });
     if check {
