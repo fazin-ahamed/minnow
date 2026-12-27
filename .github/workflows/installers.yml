@@ -67,6 +67,18 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
+      # Recent Homebrew formulae no longer ship Intel GTK bottles. Use the
+      # last supported GTK 4.22 series on Intel instead of building from source.
+      - name: Select Intel Homebrew bottles
+        if: runner.arch == 'X64'
+        run: |
+          core="$(brew --repository)/Library/Taps/homebrew/homebrew-core"
+          git init "$core"
+          git -C "$core" fetch --depth=1 https://github.com/Homebrew/homebrew-core.git b2a9d2e020678f37d7e79b0818f8bce9e654ef9f
+          git -C "$core" checkout --detach FETCH_HEAD
+          echo HOMEBREW_NO_INSTALL_FROM_API=1 >> "$GITHUB_ENV"
+          echo HOMEBREW_NO_AUTO_UPDATE=1 >> "$GITHUB_ENV"
+          echo HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 >> "$GITHUB_ENV"
       - run: brew install libadwaita adwaita-icon-theme pkgconf librsvg
       - uses: actions/cache/restore@v4
         id: binary
