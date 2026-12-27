@@ -1,0 +1,57 @@
+window.minnow {
+  --accent-color: #08766e;
+  --accent-bg-color: #08766e;
+  --accent-fg-color: white;
+  --blue: #23629a;
+  --window-bg-color: #fdfefe;
+  --sidebar-bg-color: #f4f7f7;
+  --window-fg-color: #14252b;
+  --sidebar-fg-color: #14252b;
+  font-feature-settings: "tnum";
+}
+window.minnow.night {
+  --accent-color: #83e6b1;
+  --accent-bg-color: #83e6b1;
+  --accent-fg-color: #0d241d;
+  --blue: #90c9f7;
+  --window-bg-color: #15191b;
+  --sidebar-bg-color: #1b2023;
+  --window-fg-color: #f2f6f5;
+  --sidebar-fg-color: #f2f6f5;
+}
+.minnow headerbar {background:var(--window-bg-color);padding:5px 10px;}
+.brand {font-size:1.32em; font-weight:800; letter-spacing:-.5px;}
+.emblem {background:alpha(var(--accent-color),.11);padding:16px;border-radius:28px;}
+.minnow .suggested-action {font-weight:700;}
+.minnow .link-go {background:alpha(var(--accent-color),.14); color:var(--accent-color);}
+.minnow entry {padding:6px 12px;}
+.minnow .transfer-list {background:none;padding:0 10px;}
+.minnow .transfer-list row {padding:15px 12px; border-radius:10px; margin:2px 0; transition:background 120ms ease;}
+.minnow .transfer-list row:selected {background:alpha(var(--accent-color),.13);color:inherit;}
+.minnow .filename {font-weight:650; font-size:1.04em;}
+.minnow .quiet {color:alpha(currentColor, .69);}
+.minnow .download {color:var(--accent-color);}
+.minnow .upload {color:var(--blue);}
+.minnow .rate {font-size:1.45em;font-weight:650;letter-spacing:-.5px;}
+.minnow progressbar trough {background:alpha(currentColor,.11);min-height:4px;border-radius:6px;}
+.minnow progressbar progress {min-height:4px;background:var(--accent-color);border-radius:6px;}
+.minnow progressbar.stopped progress {background:alpha(var(--window-fg-color),.46);}
+.minnow .detail progressbar trough, .minnow .detail progressbar progress {min-height:6px;}
+.minnow .tabs button {
+  min-width:0;
+  background:none;
+  box-shadow:inset 0 -1px alpha(var(--window-fg-color),.13);
+  border-radius:0;
+  color:alpha(var(--window-fg-color),.74);
+  padding:8px 12px;
+}
+.minnow .tabs button:hover {background:alpha(var(--accent-color),.06);}
+.minnow .tabs button:checked {color:var(--accent-color);box-shadow:inset 0 -2px var(--accent-color);}
+.minnow .waiting {background:var(--window-bg-color);padding:8px 12px;}
+.minnow .facts {padding:9px 0;border-bottom:1px solid alpha(currentColor,.10);}
+.minnow .checklist {background:none;}
+.minnow .checklist row {padding:7px;}
+.minnow .modes button {padding:10px;}
+.minnow .modes button.chosen {background:alpha(var(--accent-color),.12);color:var(--accent-color);}
+.minnow .footer {padding:9px 16px;border-top:1px solid alpha(currentColor,.1);}
+.minnow .dragging {outline:2px solid var(--accent-color);outline-offset:-3px;}

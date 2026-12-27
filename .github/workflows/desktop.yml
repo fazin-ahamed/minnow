@@ -1,0 +1,59 @@
+name: Desktop
+on: [push, pull_request]
+permissions:
+  contents: read
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    container: fedora:44
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install desktop and build dependencies
+        run: >
+          dnf install -y cargo rust gcc gcc-c++ cmake pkgconf-pkg-config
+          gtk4-devel libadwaita-devel openssl-devel adwaita-icon-theme
+          xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon python3
+      - run: cargo test --locked
+      - run: cargo build --locked
+      - run: dbus-run-session -- xvfb-run -a python3 scripts/smoke.py
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: brew install libadwaita adwaita-icon-theme pkgconf
+      - run: cargo test --locked
+      - run: cargo build --locked
+      - run: python3 scripts/smoke.py
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-rust
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-libadwaita
+            mingw-w64-ucrt-x86_64-adwaita-icon-theme
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-nasm
+            mingw-w64-ucrt-x86_64-python
+      - run: cargo test --locked
+      - run: cargo build --locked
+      - run: python scripts/smoke.py
