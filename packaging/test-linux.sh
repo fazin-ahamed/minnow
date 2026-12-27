@@ -20,3 +20,7 @@ if bash "$tmp/truncated.run"; then exit 1; fi
 test -x "$app"
 bash "${setup[0]}" --uninstall
 [[ ! -e "$app" && ! -e "$desktop" && -f "$XDG_DATA_HOME/minnow/keep" ]]
+mkdir -p "$(dirname "$app")"
+touch "$app"
+if bash "${setup[0]}" --uninstall; then exit 1; fi
+test -f "$app"

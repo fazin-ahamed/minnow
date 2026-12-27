@@ -5,6 +5,12 @@ app="$base/minnow"
 menu="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 desktop="$menu/io.github.minnow.Torrents.desktop"
 
+refresh_menu() {
+    if [[ -d "$menu" ]] && command -v update-desktop-database >/dev/null; then
+        update-desktop-database "$menu" || echo "Could not refresh desktop associations." >&2
+    fi
+}
+
 if [[ -L "$app" || ( -e "$app" && ! -f "$app/.minnow-install" ) ]]; then
     echo "Refusing to replace an unmanaged installation at $app" >&2
     exit 1
@@ -17,6 +23,7 @@ case "${1:-}" in
     --uninstall)
         rm -f -- "$desktop"
         rm -rf -- "$app"
+        refresh_menu
         echo "Removed Minnow. Downloads and settings were kept."
         exit 0 ;;
     "") ;;
@@ -34,12 +41,13 @@ cleanup() {
 trap cleanup EXIT
 line=$(LC_ALL=C awk '/^__MINNOW_PAYLOAD__$/ {print NR+1; exit}' "$0")
 tail -n +"$line" "$0" > "$work/archive"
-echo "@PAYLOAD_SHA256@  $work/archive" | sha256sum --check --status || {
+digest=$(sha256sum < "$work/archive")
+if [[ ${digest%% *} != "@PAYLOAD_SHA256@" ]]; then
     echo "Damaged installer. Download Minnow again." >&2
     exit 1
-}
+fi
 mkdir "$work/new"
-tar -xzf "$work/archive" -C "$work/new"
+tar --no-same-owner -xzf "$work/archive" -C "$work/new"
 touch "$work/new/.minnow-install"
 # Shell and desktop-entry quoting are different. Escape reserved Exec characters.
 exec_path=$(printf '%s' "$app/minnow" | sed 's/[\\"$`]/\\\\&/g; s/%/%%/g')
@@ -61,6 +69,7 @@ if ! mv -f "$work/desktop" "$desktop"; then
     mv "$app" "$work/new"
     exit 1
 fi
+refresh_menu
 echo "Installed Minnow. Open it in the applications menu or run \"$app/minnow\"."
 echo "To remove it, run bash \"$0\" --uninstall."
 exit 0
