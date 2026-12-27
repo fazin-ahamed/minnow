@@ -959,10 +959,15 @@ mod tests {
             );
             let id = start(&client, metadata, out.clone(), vec![0]).await?;
             let handle = client.get(TorrentIdOrHash::Id(id)).unwrap();
+            // During initialization progress_bytes counts scanned bytes, even
+            // when no piece has been downloaded yet.
+            handle.wait_until_initialized().await?;
             while handle.stats().progress_bytes == 0 {
                 sleep(Duration::from_millis(40)).await;
             }
             client.pause(&handle).await?;
+            let downloaded = handle.stats().progress_bytes;
+            assert!(downloaded > 0);
             assert!(!handle.stats().finished);
             client.stop().await;
             drop(handle);
@@ -973,7 +978,7 @@ mod tests {
                 .context("missing on restart")?;
             handle.wait_until_initialized().await?;
             assert!(handle.is_paused());
-            assert!(handle.stats().progress_bytes > 0);
+            assert!(handle.stats().progress_bytes >= downloaded);
             restored.unpause(&handle).await?;
             handle.wait_until_completed().await?;
             assert_eq!(fs::read(out.join("sample.bin"))?, data);
