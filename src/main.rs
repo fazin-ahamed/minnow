@@ -14,7 +14,32 @@ mod ui;
 use adw::gtk::{gio, glib};
 use adw::prelude::*;
 
+// The Linux launcher sets these paths before starting the dynamic loader.
+#[cfg(any(windows, target_os = "macos"))]
+fn bundled_resources() {
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let Some(root) = exe.parent().and_then(std::path::Path::parent) else {
+        return;
+    };
+    #[cfg(windows)]
+    let share = root.join("share");
+    #[cfg(target_os = "macos")]
+    let share = root.join("Resources/share");
+    let schemas = share.join("glib-2.0/schemas");
+    if schemas.join("gschemas.compiled").is_file() {
+        // SAFETY: called once on entry to main, before GTK or worker threads.
+        unsafe {
+            std::env::set_var("GSETTINGS_SCHEMA_DIR", schemas);
+            std::env::set_var("XDG_DATA_DIRS", share);
+        }
+    }
+}
+
 fn main() -> glib::ExitCode {
+    #[cfg(any(windows, target_os = "macos"))]
+    bundled_resources();
     let args: Vec<_> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("--inspect") {
         return match args
@@ -35,9 +60,14 @@ fn main() -> glib::ExitCode {
             }
         };
     }
+    let check = args.get(1).is_some_and(|arg| arg == "--check-install");
     let app = adw::Application::builder()
         .application_id("io.github.minnow.Torrents")
-        .flags(gio::ApplicationFlags::HANDLES_OPEN)
+        .flags(if check {
+            gio::ApplicationFlags::NON_UNIQUE
+        } else {
+            gio::ApplicationFlags::HANDLES_OPEN
+        })
         .build();
     let (commands, receiver) = async_channel::unbounded();
     let (events, inbox) = async_channel::unbounded();
@@ -49,7 +79,8 @@ fn main() -> glib::ExitCode {
         .enable_all()
         .build()
         .expect("Cannot start transfer workers");
-    let worker = runtime.spawn(engine::run(receiver, events, data));
+    // Package verification must never restore a user's torrents.
+    let worker = (!check).then(|| runtime.spawn(engine::run(receiver, events, data)));
     let tx = commands.clone();
     app.connect_startup(move |app| ui::build(app, tx.clone(), inbox.clone(), downloads.clone()));
     app.connect_activate(|app| {
@@ -64,9 +95,40 @@ fn main() -> glib::ExitCode {
             let _ = tx.try_send(engine::Command::Review(ui::source(file)));
         }
     });
+    if check {
+        let ready = std::rc::Rc::new(std::cell::Cell::new(false));
+        let result = ready.clone();
+        app.connect_activate(move |app| {
+            let app = app.clone();
+            let result = result.clone();
+            glib::timeout_add_local_once(std::time::Duration::from_millis(800), move || {
+                result.set(
+                    app.windows().iter().any(|w| {
+                        w.is_mapped()
+                            && adw::gtk::IconTheme::for_display(
+                                &adw::gtk::prelude::WidgetExt::display(w),
+                            )
+                            .has_icon("network-wired-symbolic")
+                    }) && gio::SettingsSchemaSource::default().is_some_and(|s| {
+                        s.lookup("org.gtk.gtk4.Settings.FileChooser", true)
+                            .is_some()
+                    }),
+                );
+                app.quit();
+            });
+        });
+        let code = app.run_with_args(&["minnow"]);
+        return if ready.get() {
+            code
+        } else {
+            glib::ExitCode::FAILURE
+        };
+    }
     let code = app.run();
     let _ = commands.try_send(engine::Command::Stop);
-    if let Err(err) = runtime.block_on(worker) {
+    if let Some(worker) = worker
+        && let Err(err) = runtime.block_on(worker)
+    {
         eprintln!("Transfer worker stopped: {err}");
     }
     code

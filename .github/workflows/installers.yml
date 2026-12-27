@@ -1,0 +1,125 @@
+name: Installers
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        type: choice
+        description: Packages to build
+        options: [all, windows, macos, linux]
+        default: all
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    if: inputs.platform == 'all' || inputs.platform == 'windows'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-rust
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-libadwaita
+            mingw-w64-ucrt-x86_64-adwaita-icon-theme
+            mingw-w64-ucrt-x86_64-librsvg
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-nasm
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-python-pefile
+      - uses: actions/cache/restore@v4
+        id: binary
+        with:
+          path: target/release/minnow.exe
+          key: release-windows-${{ hashFiles('Cargo.*', 'src/**', 'vendor/**') }}
+      - if: steps.binary.outputs.cache-hit != 'true'
+        shell: msys2 {0}
+        run: cargo build --release --locked
+      - uses: actions/cache/save@v4
+        if: steps.binary.outputs.cache-hit != 'true'
+        with:
+          path: target/release/minnow.exe
+          key: release-windows-${{ hashFiles('Cargo.*', 'src/**', 'vendor/**') }}
+      - shell: msys2 {0}
+        run: python packaging/bundle.py
+      - name: Compile setup, install twice, launch and uninstall
+        run: ./packaging/windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: target/installers/*.exe
+          if-no-files-found: error
+          compression-level: 0
+
+  macos:
+    if: inputs.platform == 'all' || inputs.platform == 'macos'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - run: brew install libadwaita adwaita-icon-theme pkgconf librsvg
+      - uses: actions/cache/restore@v4
+        id: binary
+        with:
+          path: target/release/minnow
+          key: release-${{ matrix.runner }}-${{ hashFiles('Cargo.*', 'src/**', 'vendor/**') }}
+      - if: steps.binary.outputs.cache-hit != 'true'
+        run: cargo build --release --locked
+      - uses: actions/cache/save@v4
+        if: steps.binary.outputs.cache-hit != 'true'
+        with:
+          path: target/release/minnow
+          key: release-${{ matrix.runner }}-${{ hashFiles('Cargo.*', 'src/**', 'vendor/**') }}
+      - run: python3 packaging/bundle.py
+      - name: Install and launch from Applications
+        run: bash packaging/macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.runner }}
+          path: target/installers/*.pkg
+          if-no-files-found: error
+          compression-level: 0
+
+  linux:
+    if: inputs.platform == 'all' || inputs.platform == 'linux'
+    runs-on: ubuntu-latest
+    container: fedora:44
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+      - run: >
+          dnf install -y cargo rust gcc gcc-c++ cmake pkgconf-pkg-config
+          gtk4-devel libadwaita-devel openssl-devel adwaita-icon-theme
+          librsvg2-tools python3 tar gzip findutils
+      - run: cargo build --release --locked
+      - run: python3 packaging/bundle.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: target/installers/*.run
+          if-no-files-found: error
+          compression-level: 0
+
+  verify-linux:
+    needs: linux
+    runs-on: ubuntu-latest
+    container: debian:bookworm-slim
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: apt-get update && apt-get install -y --no-install-recommends xvfb xauth dbus-x11 fonts-dejavu-core fontconfig-config xkb-data
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: target/installers
+      - run: xvfb-run -a dbus-run-session -- bash packaging/test-linux.sh
