@@ -18,8 +18,8 @@ jobs:
           dnf install -y cargo rust gcc gcc-c++ cmake pkgconf-pkg-config
           gtk4-devel libadwaita-devel openssl-devel adwaita-icon-theme
           xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon python3
+      - run: cargo build --locked --bins --tests
       - run: cargo test --locked
-      - run: cargo build --locked
       - run: dbus-run-session -- xvfb-run -a python3 scripts/smoke.py
 
   macos:
@@ -28,8 +28,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: brew install libadwaita adwaita-icon-theme pkgconf
+      - run: cargo build --locked --bins --tests
       - run: cargo test --locked
-      - run: cargo build --locked
       - run: python3 scripts/smoke.py
 
   windows:
@@ -54,6 +54,6 @@ jobs:
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-nasm
             mingw-w64-ucrt-x86_64-python
+      - run: cargo build --locked --bins --tests
       - run: cargo test --locked
-      - run: cargo build --locked
       - run: python scripts/smoke.py

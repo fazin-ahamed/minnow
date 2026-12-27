@@ -6,24 +6,46 @@ use nix::libc;
 use socket2::Socket;
 use std::{ffi::CStr, os::fd::AsRawFd, ptr};
 
+// Darwin <netinet/tcp.h>. libc 0.2.192 represents the individual TFO bits
+// as separate u32 fields, shifting every byte counter. The ABI uses one u32.
+#[derive(Default)]
+#[repr(C)]
+struct ConnectionInfo {
+    state: u8,
+    scales_and_padding: [u8; 3],
+    options_through_rttcur: [u32; 10],
+    srtt: u32,
+    rttvar: u32,
+    tfo_flags: u32,
+    tx_packets: u64,
+    tx_bytes: u64,
+    retransmitted_bytes: u64,
+    rx_packets: u64,
+    rx_bytes: u64,
+    out_of_order_bytes: u64,
+    retransmitted_packets: u64,
+}
+
+const _: () = assert!(size_of::<ConnectionInfo>() == 112);
+
 pub(super) fn tcp_info(socket: &Socket) -> Option<TcpInfo> {
-    let mut len = size_of::<libc::tcp_connection_info>() as libc::socklen_t;
+    let mut info = ConnectionInfo::default();
+    let mut len = size_of::<ConnectionInfo>() as libc::socklen_t;
     // SAFETY: the kernel receives the exact size of this integer-only record.
-    unsafe {
-        let mut info: libc::tcp_connection_info = std::mem::zeroed();
-        let rc = libc::getsockopt(
+    let rc = unsafe {
+        libc::getsockopt(
             socket.as_raw_fd(),
             libc::IPPROTO_TCP,
             libc::TCP_CONNECTION_INFO,
             (&raw mut info).cast(),
             &mut len,
-        );
-        // Darwin TCPS_ESTABLISHED.
-        (rc == 0 && info.tcpi_state == 4).then_some(TcpInfo {
-            bytes: [info.tcpi_rxbytes, info.tcpi_txbytes],
-            rtt: info.tcpi_srtt.saturating_mul(1000),
-        })
-    }
+        )
+    };
+    // Darwin TCPS_ESTABLISHED.
+    (rc == 0 && len >= 96 && info.state == 4).then_some(TcpInfo {
+        bytes: [info.rx_bytes, info.tx_bytes],
+        rtt: info.srtt.saturating_mul(1000),
+    })
 }
 
 pub fn counters() -> Option<Interfaces> {

@@ -423,6 +423,10 @@ impl Network {
         Ok(())
     }
 
+    pub fn clear_selection(&self) {
+        self.0.lock().unwrap().paths.clear();
+    }
+
     pub fn reset(&self) {
         let mut pool = self.0.lock().unwrap();
         pool.generation += 1;
@@ -555,6 +559,37 @@ mod tests {
             assert!(!choice.manual());
         }
         assert!(serde_json::from_str::<Routing>(r#"{"eth0":"Invalid"}"#).is_err());
+    }
+
+    #[tokio::test]
+    async fn native_peer_binding_uses_the_loopback_adapter() -> Result<()> {
+        // Exercise each platform's actual adapter lookup and socket options
+        // without contacting a public peer or changing any system routes.
+        #[cfg(target_os = "linux")]
+        let name = "lo";
+        #[cfg(target_os = "macos")]
+        let name = "lo0";
+        #[cfg(windows)]
+        let name = {
+            use network_interface::{NetworkInterface, NetworkInterfaceConfig};
+            &NetworkInterface::show()?
+                .into_iter()
+                .find(|nic| nic.addr.iter().any(|a| a.ip().is_loopback()))
+                .expect("Windows loopback adapter")
+                .name
+        };
+        let device = BindDevice::new_from_name(name)?;
+        let opts = ConnectOpts {
+            bind_device: Some(&device),
+            source_port: None,
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let peer = sockets::tcp_connect_direct(listener.local_addr()?, opts).await?;
+        assert!(peer.local_addr()?.ip().is_loopback());
+        let _ = interfaces()?;
+        #[cfg(not(target_os = "linux"))]
+        assert!(counters().is_some());
+        Ok(())
     }
 
     #[test]

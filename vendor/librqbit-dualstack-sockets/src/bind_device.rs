@@ -75,7 +75,10 @@ impl BindDevice {
     #[cfg(windows)]
     pub fn bind_sref(&self, socket: &socket2::Socket, is_v6: bool) -> crate::Result<()> {
         use std::os::windows::io::AsRawSocket;
-        use windows_sys::Win32::Networking::WinSock::*;
+        use windows_sys::Win32::Networking::WinSock::{
+            IP_UNICAST_IF, IPPROTO_IP, IPPROTO_IPV6, IPV6_UNICAST_IF, SOCKET, WSAGetLastError,
+            setsockopt,
+        };
         // Winsock takes the IPv4 index in network order and IPv6 in host order.
         let (level, option, index) = if is_v6 {
             (IPPROTO_IPV6, IPV6_UNICAST_IF, self.index.get())

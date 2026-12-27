@@ -276,7 +276,11 @@ impl Connections {
         manual.append(&hint);
         content.append(&manual);
         let privacy = label(
-            "Peers can see each route’s IP address. Data charges may apply. System services such as DNS may use other routes.",
+            if cfg!(windows) {
+                "Peers can see each route’s IP address. Data charges may apply. HTTP trackers and DNS follow Windows routing."
+            } else {
+                "Peers can see each route’s IP address. Data charges may apply. DNS follows system routing."
+            },
             "caption",
         );
         privacy.set_wrap(true);

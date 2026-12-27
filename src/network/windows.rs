@@ -6,8 +6,11 @@ use network_interface::{NetworkInterface, NetworkInterfaceConfig};
 use socket2::Socket;
 use std::{collections::BTreeMap, net::IpAddr, os::windows::io::AsRawSocket, ptr};
 use windows_sys::Win32::{
-    NetworkManagement::{IpHelper::*, Ndis::IfOperStatusUp},
-    Networking::WinSock::*,
+    NetworkManagement::{
+        IpHelper::{FreeMibTable, GetIfTable2, IF_TYPE_SOFTWARE_LOOPBACK},
+        Ndis::IfOperStatusUp,
+    },
+    Networking::WinSock::{SIO_TCP_INFO, SOCKET, TCP_INFO_v0, TCPSTATE_ESTABLISHED, WSAIoctl},
 };
 
 pub(super) fn interfaces() -> Result<BTreeMap<String, Families>> {

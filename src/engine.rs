@@ -150,15 +150,23 @@ fn preview(data: Vec<u8>, peers: Vec<SocketAddr>) -> Result<Preview> {
         .into_owned();
     ensure!(valid_part(&name), "Unsafe torrent name");
     let mut files = Vec::new();
+    #[cfg(any(windows, target_os = "macos"))]
+    let mut paths = std::collections::HashSet::new();
     for (id, fd) in info.iter_file_details().enumerate() {
         ensure!(
             !fd.attrs().symlink && fd.filename.iter_components().all(|p| valid_part(&p)),
             "Unsafe file path"
         );
         if !fd.attrs().padding {
+            let name = fd.filename.to_pathbuf().display().to_string();
+            #[cfg(any(windows, target_os = "macos"))]
+            ensure!(
+                paths.insert(name.to_lowercase()),
+                "Two files share the same name on a case-insensitive volume"
+            );
             files.push(File {
                 id,
-                name: fd.filename.to_pathbuf().display().to_string(),
+                name,
                 size: fd.len,
             });
         }
@@ -377,7 +385,12 @@ impl Worker {
     }
 
     async fn routes(&mut self, change: bool) -> Result<bool> {
-        self.network.refresh(self.routing.selection())?;
+        // System routing works even when adapter enumeration is unavailable.
+        if self.routing.manual() {
+            self.network.refresh(self.routing.selection())?;
+        } else if change {
+            self.network.clear_selection();
+        }
         let links = self.network.links();
         // Keep a working discovery interface even when another link comes up.
         let selected = links
