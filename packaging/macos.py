@@ -76,6 +76,8 @@ def build(stage, dist, version, resources, notices, icon):
     executable.parent.mkdir(parents=True)
     assets = contents / "Resources"
     licenses = resources(assets, prefix)
+    # Pango's Core Text backend reads app fonts registered by macOS.
+    shutil.copytree("src/fonts", assets / "Fonts")
     images = stage / "Minnow.iconset"
     images.mkdir()
     for size in (16, 32, 128, 256, 512):
@@ -87,6 +89,7 @@ def build(stage, dist, version, resources, notices, icon):
         "CFBundleIdentifier": identifier, "CFBundleDisplayName": "Minnow",
         "CFBundleName": "Minnow", "CFBundleExecutable": "minnow",
         "CFBundleIconFile": "Minnow.icns", "CFBundlePackageType": "APPL",
+        "ATSApplicationFontsPath": "Fonts/",
         "CFBundleShortVersionString": version, "CFBundleVersion": version,
         "LSApplicationCategoryType": "public.app-category.utilities",
         "LSMinimumSystemVersion": platform.mac_ver()[0].split(".")[0] + ".0",

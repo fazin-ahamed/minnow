@@ -789,6 +789,7 @@ pub fn build(
         .default_height(720)
         .build();
     window.add_css_class("minnow");
+    #[cfg(not(target_os = "macos"))] // macOS loads the app's Fonts folder via Info.plist.
     nav::fonts(&window);
     let theme = adw::StyleManager::default();
     let follow = glib::clone!(

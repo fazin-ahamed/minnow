@@ -41,6 +41,19 @@ fn bundled_resources() {
     }
 }
 
+fn bundled_fonts_available(window: &adw::gtk::Window) -> bool {
+    let Some(map) = window.pango_context().font_map() else {
+        return false;
+    };
+    for family in ["Funnel Sans", "Funnel Display"] {
+        if pango::prelude::FontMapExt::family(&map, family).is_none() {
+            eprintln!("Missing bundled font family: {family}");
+            return false;
+        }
+    }
+    true
+}
+
 fn main() -> glib::ExitCode {
     #[cfg(any(windows, target_os = "macos"))]
     bundled_resources();
@@ -109,6 +122,7 @@ fn main() -> glib::ExitCode {
                 result.set(
                     app.windows().iter().any(|w| {
                         w.is_mapped()
+                            && bundled_fonts_available(w)
                             && adw::gtk::IconTheme::for_display(
                                 &adw::gtk::prelude::WidgetExt::display(w),
                             )

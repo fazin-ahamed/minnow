@@ -7,10 +7,7 @@ use crate::{
     kit::*,
     traffic::{Mode, Settings},
 };
-use adw::{
-    gtk::{self, glib},
-    prelude::*,
-};
+use adw::{gtk, prelude::*};
 use librqbit::TorrentStatsState as State;
 use std::{cell::Cell, rc::Rc};
 
@@ -270,11 +267,12 @@ impl Nav {
 }
 
 /// Load the bundled typeface, falling back to the system face if that fails.
+#[cfg(not(target_os = "macos"))]
 pub fn fonts(widget: &impl IsA<gtk::Widget>) {
     let Some(map) = widget.pango_context().font_map() else {
         return;
     };
-    let folder = glib::user_cache_dir().join("minnow/fonts");
+    let folder = gtk::glib::user_cache_dir().join("minnow/fonts");
     let _ = std::fs::create_dir_all(&folder);
     macro_rules! load {
         ($($name:literal)*) => {$(
