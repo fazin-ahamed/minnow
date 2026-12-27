@@ -20,7 +20,7 @@ jobs:
           xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon python3
       - run: cargo build --locked --bins --tests
       - run: cargo test --locked
-      - run: dbus-run-session -- xvfb-run -a python3 scripts/smoke.py
+      - run: xvfb-run -a dbus-run-session -- python3 scripts/smoke.py
 
   macos:
     runs-on: macos-latest
