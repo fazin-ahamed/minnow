@@ -10,8 +10,9 @@ if ($LASTEXITCODE) { throw 'Inno Setup failed' }
 $setup = (Get-Item "target\installers\Minnow-$version-Windows-x64-Setup.exe").FullName
 foreach ($file in $setup, "target\bundle\bin\minnow.exe") {
     $info = (Get-Item $file).VersionInfo
-    if ($info.ProductName -ne 'Minnow' -or $info.ProductVersion -ne $version) {
-        throw "Unexpected product metadata in $file"
+    # Inno Setup pads its fixed-length version strings with spaces.
+    if ($info.ProductName.TrimEnd() -ne 'Minnow' -or $info.ProductVersion.TrimEnd() -ne $version) {
+        throw "Unexpected product metadata in $file ($($info.ProductName), $($info.ProductVersion))"
     }
 }
 $folder = Join-Path $env:RUNNER_TEMP 'Minnow Install Test'
