@@ -8,6 +8,12 @@ $version = (Get-Content Cargo.toml | Select-String '^version = "([^"]+)"').Match
 & $compiler /Qp "/DVersion=$version" packaging\installer.iss
 if ($LASTEXITCODE) { throw 'Inno Setup failed' }
 $setup = (Get-Item "target\installers\Minnow-$version-Windows-x64-Setup.exe").FullName
+foreach ($file in $setup, "target\bundle\bin\minnow.exe") {
+    $info = (Get-Item $file).VersionInfo
+    if ($info.ProductName -ne 'Minnow' -or $info.ProductVersion -ne $version) {
+        throw "Unexpected product metadata in $file"
+    }
+}
 $folder = Join-Path $env:RUNNER_TEMP 'Minnow Install Test'
 function Invoke-CheckedProgram($program, $arguments) {
     $proc = Start-Process -FilePath $program -ArgumentList $arguments -PassThru

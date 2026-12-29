@@ -5,14 +5,14 @@ on:
       platform:
         type: choice
         description: Packages to build
-        options: [all, windows, macos, linux]
+        options: [all, windows, macos, linux, store]
         default: all
 permissions:
   contents: read
 
 jobs:
   windows:
-    if: inputs.platform == 'all' || inputs.platform == 'windows'
+    if: inputs.platform == 'all' || inputs.platform == 'windows' || inputs.platform == 'store'
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -33,23 +33,27 @@ jobs:
             mingw-w64-ucrt-x86_64-nasm
             mingw-w64-ucrt-x86_64-python
             mingw-w64-ucrt-x86_64-python-pefile
-      - uses: actions/cache/restore@v4
-        id: binary
-        with:
-          path: target/release/minnow.exe
-          key: release-windows-${{ hashFiles('Cargo.*', 'src/**', 'vendor/**') }}
-      - if: steps.binary.outputs.cache-hit != 'true'
+      - name: Build Windows release with product metadata
         shell: msys2 {0}
-        run: cargo build --release --locked
-      - uses: actions/cache/save@v4
-        if: steps.binary.outputs.cache-hit != 'true'
-        with:
-          path: target/release/minnow.exe
-          key: release-windows-${{ hashFiles('Cargo.*', 'src/**', 'vendor/**') }}
-      - shell: msys2 {0}
-        run: python packaging/bundle.py
+        run: python packaging/bundle.py --build ${{ inputs.platform == 'store' && '--store' || '' }}
       - name: Compile setup, install twice, launch and uninstall
         run: ./packaging/windows.ps1
+      - name: Build and check Microsoft Store package
+        if: inputs.platform == 'store'
+        shell: powershell
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          STORE_NAME: ${{ vars.STORE_NAME }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.STORE_PUBLISHER_DISPLAY_NAME }}
+        run: ./packaging/msix.ps1
+      - uses: actions/upload-artifact@v4
+        if: inputs.platform == 'store'
+        with:
+          name: msix
+          path: target/installers/*.msix
+          if-no-files-found: error
+          compression-level: 0
       - uses: actions/upload-artifact@v4
         with:
           name: windows

@@ -2,6 +2,10 @@
 AppId=io.github.minnow.Torrents
 AppName=Minnow
 AppVersion={#Version}
+VersionInfoVersion={#Version}.0
+VersionInfoProductName=Minnow
+VersionInfoProductVersion={#Version}.0
+VersionInfoProductTextVersion={#Version}
 AppPublisher=Minnow
 AppPublisherURL=https://github.com/fazin-ahamed/minnow
 DefaultDirName={localappdata}\Programs\Minnow

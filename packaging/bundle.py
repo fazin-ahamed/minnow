@@ -42,6 +42,7 @@ def resources(root, prefix):
 
     licenses = share / "licenses"
     licenses.mkdir()
+    shutil.copyfile("LICENSE", licenses / "Minnow.txt")
     shutil.copyfile("src/icons/LICENSE", licenses / "Lucide.txt")
     shutil.copyfile("src/fonts/OFL.txt", licenses / "Funnel.txt")
     host = next(line.split()[1] for line in output("rustc", "-vV").splitlines() if line.startswith("host:"))
@@ -63,6 +64,14 @@ def icon(size):
 def windows():
     prefix = Path(shutil.which("glib-compile-schemas")).parents[1]
     licenses = resources(stage, prefix)
+    # Product metadata for Authenticode. Build the executable from this checkout.
+    if "--build" in sys.argv:
+        rc = Path("packaging/windows.rc").read_text()
+        rc = rc.replace("@VERSION@", version).replace("@NUMBERS@", version.replace(".", ","))
+        Path("target/minnow.rc").write_text(rc)
+        subprocess.run(["windres", "-i", "target/minnow.rc", "-o", "target/minnow.res.o"], check=True)
+        subprocess.run(["cargo", "rustc", "--release", "--locked", "--bin", "minnow",
+                        "--", "-C", "link-arg=target/minnow.res.o"], check=True)
     binary = stage / "bin/minnow.exe"
     binary.parent.mkdir()
     shutil.copy("target/release/minnow.exe", binary)
@@ -87,6 +96,10 @@ def windows():
         data += struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(png), offset)
         offset += len(png)
     (stage / "minnow.ico").write_bytes(data + b"".join(png for _, png in images))
+    if "--store" in sys.argv:
+        (stage / "Assets").mkdir()
+        for size in (44, 50, 150):
+            (stage / "Assets" / f"Logo{size}.png").write_bytes(icon(size))
 
 
 def linux():
@@ -124,7 +137,7 @@ def linux():
 if __name__ == "__main__":
     if stage.exists():
         shutil.rmtree(stage)
-    stage.mkdir()
+    stage.mkdir(parents=True)
     dist.mkdir(parents=True, exist_ok=True)
     if sys.platform == "darwin":
         import macos
